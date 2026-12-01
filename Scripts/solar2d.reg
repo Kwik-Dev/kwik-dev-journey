@@ -1,0 +1,8 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_CLASSES_ROOT\solar2d]
+@="URL:solar2d Protocol"
+"URL Protocol"=""
+
+[HKEY_CLASSES_ROOT\solar2d\shell\open\command]
+@="\"<PATH_TO_HOME>\\AppData\\Roaming\\Corona Labs\\Corona Simulator\\startSolar2D.bat\" \"%1\""
