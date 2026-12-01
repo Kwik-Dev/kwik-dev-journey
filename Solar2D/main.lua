@@ -1,13 +1,13 @@
 local env = require("env")
-env.book   = "book"
-env.page = "landscape"
+env.book   = "journey"
+env.page = "latest"
 env.lang   = ""
 --
 env.restore = false
 --
 env.mode = "development"
 -- env.mode = "production"
--- env.mode = "debug" -- need kwik5-plugin src from kwiksher's repo
+-- env.mode = "debug" -- need kawik5-plugin src from kwiksher's repo
 
 --
 if env.mode == "development" or env.mode == "debug" then
@@ -19,10 +19,10 @@ if env.mode == "development" or env.mode == "debug" then
     position = {x = 0, y = 0},
     gotoLastBook = false,
     unitTest = false,
-    httpServer = false,
+    httpServer = true,
     scale      = 1,
     showPageName = true,
-    turnOffNativeVideo = true
+    turnOffNativeVideo = false
   }
 elseif env.mode == "production" then
   env.props = {
@@ -108,6 +108,7 @@ if env.setPlugin(env.mode)  then
       components = {
         -- "align",
         "myComponent",
+        "pageLayout",
         "thumbnailNavigation",
         "index"
         -- "keyboardNavigation",

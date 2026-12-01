@@ -37,11 +37,13 @@ settings = {
         -- }
     },
     orientation = {
-   --  default = "portrait",
-   default = "landscapeRight",
+      default = "portrait",
+      -- "portraitUpsideDown" is deliberately NOT supported: this page is laid out
+      -- for portrait and landscape only, and a 180-degree rotation just turns the
+      -- whole stage over — it is not a layout this book has.
       supported = {
-        -- "portrait", "portraitUpsideDown",
-        "landscapeLeft", "landscapeRight"
+        "portrait",
+        "landscapeLeft", "landscapeRight",
        },
     },
     splashScreen = {
