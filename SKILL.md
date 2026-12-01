@@ -25,6 +25,16 @@ The pipeline is in this repo already (`Scripts/`, plus
 the one file a book supplies, `Scripts/book.yaml`. Start a variant by copying
 `Scripts/book.yaml`, filling in the cast and placements, and running the gates.
 
+The `journey` book is not a picture book: it is a single-page reader for the *journey report*
+pipeline, and it is being extended with a paid archive and downloadable journeys. That work has
+its own five documents — `docs/JOURNEY-STORE-REQUIREMENTS.md` (what must be true),
+`docs/JOURNEY-STORE-DESIGN.md` (schemas, module boundaries, REST API),
+`docs/JOURNEY-STORE-PLAN.md` (phases, gates, spikes, post-v1 roadmap),
+`docs/JOURNEY-STORE-DIAGRAMS.md` (Mermaid module map, sequences, state machines, flows) and
+`docs/JOURNEY-STORE-OPTIONS.md` (evaluation backlog: nanostores, BehaviorTree — neither is a v1
+dependency). Read those before touching
+`Solar2D/custom/journey*`, the archive page's components, or anything under `Server/`.
+
 For a working reference, read `biscuit-comes-home`
 (https://github.com/Kwik-Dev/biscuit-comes-home): a real book built with these
 scripts, all four variants side by side, and its `docs/VIDEO-HANDOFF.md` is the

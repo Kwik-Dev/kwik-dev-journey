@@ -3,6 +3,9 @@ Solar2D/backup/
 *.bak
 Solar2D/models
 .env
+# wrangler local secrets and any copied rclone config (see JOURNEY-STORE-DESIGN.md §12.1)
+.dev.vars
+rclone.conf
 CoronaSampleCode/
 com.kwiksher.kwik5.exporter-ps_PS.ccx
 kwik-history.json
