@@ -459,6 +459,12 @@ centre: two centre conventions cancelling. Issue #2 was a coordinate convention,
   not the content rect (parking at content y 833 left the clip visible in the bezel). Destroy is kept
   for rotation — the rect must change and there is no resize.
 
+**Evidence after the fix** (iPhone 6 skin, 2026-12-02): `gate-6-video-in-plate.png` — the movie
+letterboxed on the backdrop with the chips in the strip; `gate-6-toggle-back-html.png` — STORY after
+a VIDEO round trip, page not re-fetched, chips unmoved; `gate-6-after-leave.png` — `gotoPage("latest")`
+with the viewer open, nothing left behind. Logs: `viewer html centre=188,312 size=375x625`,
+`viewer video centre=188,312 size=375x211`, `viewer close id=2026-01-01`.
+
 **The layout itself is specced in `docs/JOURNEY-STORE-UI.md`** (§1 the centre rule, §4.0 the viewer
 owns the screen), with the pictures in `docs/img/journey-store-ui-*.png`.
 
