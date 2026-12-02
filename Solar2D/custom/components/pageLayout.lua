@@ -31,6 +31,7 @@ local M = {}
 
 local debugUI = (env.mode == "development" or env.mode == "debug")
 local wired = false   -- the orientation listener is installed once per session
+local lastOrientation = nil
 
 -- slotRect(name) -> x, y, w, h
 --
@@ -151,16 +152,25 @@ function M:didShow(UI)
 
   if not wired then
     wired = true
+    -- Landscape needs a page that was BUILT for landscape (issue: rotation corrupts the native slot
+    -- geometry — the log is right and the surfaces still draw away from their captions). Rebuilding
+    -- the same page in place does not work either: `composer.removeScene` + `app:showView` leaves the
+    -- fresh create without `props.appName` and it dies in `sceneHandler`. A page transition to a
+    -- dedicated landscape page is the fix; until that page exists, keep the portrait arrangement
+    -- (an upside-down device is not a layout this book has) and only re-place the slots.
     Runtime:addEventListener("orientation", function(event)
-      -- an upside-down device is not a layout this book has; keep the portrait
-      -- arrangement rather than re-deriving one
+      local viewer = require("custom.journey.viewer")
+      if viewer.isOpen() then
+        viewer.onOrientation()          -- the viewer owns its own surface
+        return
+      end
+      if lastOrientation == event.type then return end
+      lastOrientation = event.type
       layoutSlots(UI)
       timer.performWithDelay(60, function()
         local fullscreen = require("custom.fullscreen")
-        if fullscreen.layout then
-          fullscreen.layout()
-        end
-        layoutSlots(UI)   -- the store's rect wins; fullscreen.layout() moves the surface to its own
+        if fullscreen.layout then fullscreen.layout() end
+        layoutSlots(UI)
       end)
     end)
   end
