@@ -354,7 +354,7 @@ Recommendations are the default the design assumes; a "no" changes the design se
 | OQ-6 | Android release? | Blocked until a Billing-7-capable plugin/adapter exists | C-6, plan phase 8 |
 | OQ-7 | Viewer as overlay or dedicated Kwik page? | Overlay (runtime-created native view), because geometry is fixed at create time anyway | DESIGN §8 |
 | OQ-8 | Thumbnails: download eagerly or on demand? | Eagerly on catalog sync, small JPEG, best-effort; list works without them | R-29 |
-| OQ-9 | Hostname | `journeys.kwiksher.com` (Worker custom domain) | config, build settings |
+| OQ-9 | API hostname: is a custom domain available, and who owns the DNS zone? | `journeys.kwiksher.com` for prod, `journeys.stage.kwiksher.com` for stage (custom domain → Worker, `AD-16`). If the zone is not ours to edit, fall back to `journey-api.<account>.workers.dev` — that changes `apiBase` and an allow-list, nothing else. An R2 public URL is never an option (`R-50`) | `DESIGN` §11.0, `custom/config/env/*.lua` |
 | OQ-10 | Where does the index live relative to other app state? | `index.json` at Application Support **root** (as requested), journeys under `journeys/` | R-3, R-8 |
 | OQ-11 | Which providers does v1 actually ship? | **Polar (web / macOS direct / Windows) + Apple (iOS)**; Google when Android ships. Polar is the MoR for direct builds only — not inside an App Store or Play listing | `DESIGN` §9.7 |
 | OQ-12 | Take the iOS "reader app / US external link" route so Polar can be used there too? | No for v1: Apple IAP on iOS. The route exists (books/audio/video reader apps; US storefront links post-*Epic*) but it is an App Review negotiation, not a config flag | `DESIGN` §9.7, `RS-12` |

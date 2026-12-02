@@ -1512,6 +1512,42 @@ would mean modelling a machine that already exists on someone else's server.
 
 ## 11. REST API (Cloudflare Worker + R2)
 
+### 11.0 Hostname and routing — the one name that ships
+
+Three different things get called "the Cloudflare endpoint", and only one of them belongs in the app:
+
+| endpoint | what it is | used here? |
+| -------- | ---------- | ---------- |
+| `journey-api.<account>.workers.dev` | the default host every Worker gets for free | **fallback only** (`OQ-9`) |
+| `pub-<hash>.r2.dev`, or an R2 bucket made public | the bucket exposed directly | **never** — the bucket has no public URL (`R-50`) |
+| `journeys.kwiksher.com` (any custom domain) routed to the Worker | DNS in front of the Worker | **chosen** |
+
+Why the custom domain, given the Worker already has a URL:
+
+* **`apiBase` ships inside the app.** It is written into `custom/config/env/prod.lua` and lives in
+  builds that are already on devices, so it is a contract, not a setting. A name you control can be
+  re-pointed later (R2 → S3, Worker → another host, Cloudflare → something else) with **no app
+  release** — only a DNS change. `*.workers.dev` bakes the vendor subdomain into the binary.
+* **`workers.dev` is shared infrastructure.** It is blocked on some corporate, education and
+  regional networks, and routing the product through it means the app fails where the custom name
+  would not.
+* **WAF, cache and rate-limit rules are scoped to a zone (or a custom domain),** not to
+  `workers.dev`. The abuse controls in `§11.4` live on the hostname.
+* **Symmetry.** `journeys.stage.…` and `journeys.…` make the environment table uniform; a
+  `workers.dev` host per environment is a second naming scheme to remember.
+
+What it does **not** buy: security. The hostname is public, appears in every catalog URL and in
+`catalog.baseUrl`, and is not a secret. It is routing.
+
+If DNS is not available (`OQ-9`), nothing else changes: `apiBase` becomes
+`https://journey-api.<account>.workers.dev/v1`, and the only other edit is whatever network
+allow-list the build needs. That is why the hostname is an open question and not an architecture
+decision.
+
+If large artifacts ever go **direct to R2** with presigned URLs (`RD-1`), they get a *separate*
+host — `media.kwiksher.com` — so media caching and rate limits stay independent of the API. Nothing
+in v1 needs that: every byte goes through the Worker.
+
 ### 11.1 Routes
 
 | method | path | 200 body | notes |
@@ -1848,6 +1884,7 @@ The fixture journey (R-46): 12 KB HTML with the same self-contained shape and a 
 | AD-11 | Entitlement gate reads an inventory item (`unlock_journey_archive`) written by the catalogue's `onPurchase`/`onRefund` hooks | read the product id directly, as the Kwik 5 bookstore does | one line grants on purchase *and* restore and revokes on refund (`R-48`), and the inventory never stores a real store identifier. Precedent: `kwik4tmplt/components/store/model.lua` |
 | AD-12 | Base-dir switch is `sourceMode = "layers"` by default, `"page"` kept as a measured fallback | Kwik 4's global `_K.systemDir` flip only | a page-wide flip is all-or-nothing across every layer class and needs a restore nobody in Kwik 4 had to write; the per-layer switch touches exactly the two native slots (§6.3) |
 | AD-13 | One entitlement id + one media token, many providers behind `providers/` | iap_badger only, or a provider per build flavour | Apple, Google and Polar produce different proofs, but the *gate* is the same; and `iap_badger` refuses on desktop builds where there is no store at all (§9.7) |
+| AD-16 | Serve the API from a **custom domain** (`journeys.kwiksher.com`) in front of the Worker; `*.workers.dev` only as a fallback, and an R2 public bucket never | `workers.dev` everywhere | `apiBase` ships in the app, so the host is a long-lived contract: a custom name can be re-pointed without a release. `workers.dev` is also blocked on some networks and cannot carry zone-scoped WAF/rate limits. Neither choice is a security control (§11.0) |
 | AD-14 | Polar is the MoR for direct builds and the web viewer, never inside an App Store or Play listing | "Polar everywhere" | store rules mandate their own billing for in-app digital goods; the reader-app / US-link routes are review negotiations, not switches (§9.7, `OQ-12`) |
 | AD-15 | One non-consumable unlock ("the archive", incl. future journeys) for v1 | credits, per-journey products, a season pass, a subscription | restores through the store with zero server state, and satisfies `R-61` (charged at most once) by construction. Credits need a balance ledger (`RD-8`) and make the token scope stateful; per-item revenue remains available later through the `entitled(id)` seam (`§9.8`) |
 

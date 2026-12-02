@@ -23,6 +23,7 @@ Companion to [`JOURNEY-STORE-DESIGN.md`](JOURNEY-STORE-DESIGN.md) §12 (publishi
 | --- | --- | --- | --- |
 | app target | `env.target = "dev"` (default when `env.mode == "development"`) | `env.target = "stage"` | `env.target = "prod"` (default when `env.mode == "production"`) |
 | API base | `http://127.0.0.1:8088/v1` | `https://journeys.stage.kwiksher.com/v1` | `https://journeys.kwiksher.com/v1` |
+| host | loopback | custom domain → Worker (`AD-16`) | custom domain → Worker (`AD-16`); `*.workers.dev` only as the `OQ-9` fallback |
 | backend | `python3 -m http.server -d out 8088` — a directory, no Worker | Worker env `stage` | Worker default env |
 | R2 | none | `journey-media-stage` | `journey-media` |
 | media token | **off** (`mediaToken = false`) | on | on |
@@ -127,6 +128,10 @@ npx wrangler dev --local --port 8787
 ---
 
 ## 4. Worker side (`.dev.vars`, `wrangler.toml`, secrets)
+
+The hostname is part of the app's shipped contract (`DESIGN` §11.0): a custom domain routes to the
+Worker so `apiBase` can be re-pointed later without an app release. `*.workers.dev` is the fallback
+if the DNS zone is not ours (`OQ-9`); an R2 public bucket URL is never used (`R-50`).
 
 Wrangler environments, not dotenv files, are what separate stage from prod:
 

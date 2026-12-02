@@ -27,14 +27,18 @@ the one file a book supplies, `Scripts/book.yaml`. Start a variant by copying
 
 The `journey` book is not a picture book: it is a single-page reader for the *journey report*
 pipeline, and it is being extended with a paid archive and downloadable journeys. That work has
-its own five documents — `docs/JOURNEY-STORE-REQUIREMENTS.md` (what must be true),
+its own documents. **Start with `docs/JOURNEY-STORE-HANDOFF.md`** — it is the state of the world,
+the phase-0 spikes, the traps already paid for and the kickoff prompt; everything below is
+reference behind it:
+
+`docs/JOURNEY-STORE-REQUIREMENTS.md` (what must be true),
 `docs/JOURNEY-STORE-DESIGN.md` (schemas, module boundaries, REST API),
 `docs/JOURNEY-STORE-PLAN.md` (phases, gates, spikes, post-v1 roadmap),
-`docs/JOURNEY-STORE-DIAGRAMS.md` (Mermaid module map, sequences, state machines, flows) and
-`docs/JOURNEY-STORE-OPTIONS.md` (evaluation backlog: nanostores, BehaviorTree) and
+`docs/JOURNEY-STORE-DIAGRAMS.md` (Mermaid module map, sequences, state machines, flows),
 `docs/JOURNEY-STORE-ENVIRONMENTS.md` (dev/stage/prod targets, the local static server, where each
-secret lives). Read those before touching
-`Solar2D/custom/journey*`, the archive page's components, or anything under `Server/`.
+secret lives) and `docs/JOURNEY-STORE-OPTIONS.md` (evaluation backlog: nanostores, BehaviorTree,
+content protection). Read those before touching `Solar2D/custom/journey*`, the archive page's
+components, or anything under `Server/`.
 
 For a working reference, read `biscuit-comes-home`
 (https://github.com/Kwik-Dev/biscuit-comes-home): a real book built with these
