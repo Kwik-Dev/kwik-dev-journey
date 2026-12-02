@@ -91,8 +91,9 @@ if env.setPlugin(env.mode)  then
   end
 
   local kwik = require("kwiksher.kwik")
-  -- PHASE-0 SPIKE S-0.3: per-layer base-dir override, installed before any page prelude runs.
-  require("custom.journey.native_dir").install()
+  -- The store boots here: after the plugin is required (components.kwik.*, kwikGlobal.ROOT resolve)
+  -- and before kwik.bootstrap, because it installs the layer-class patch the page preludes capture.
+  require("custom.journey").boot{ book = env.book, page = env.page }
   --
   --display.setDefault( "background", 0.2, 0.2, 0.2, 0.1 )
   kwik.useGradientBackground()

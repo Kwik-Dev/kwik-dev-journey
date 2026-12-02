@@ -1,0 +1,204 @@
+-- custom/journey/index_json.lua — `index.json`: one file, two concerns (design §4.3).
+--
+--   catalog   a cache      — disposable, replaced wholesale by each sync (R-3)
+--   downloads the record   — losing it is recovered by the reconcile scan (R-5)
+--
+-- Everything here is deliberately paranoid, because this file is the only thing that knows what
+-- the user paid for and what is on disk: a bad byte must cost a scan, never a library.
+
+local json = require("json")
+local paths = require("custom.journey.paths")
+
+local M = {}
+
+M.SCHEMA = 1
+M.FILE = "index.json"
+M.BAD = "index.json.bad"
+
+local function now()
+  return paths.stamp()
+end
+
+function M.empty(options)
+  options = options or {}
+  return {
+    schemaVersion = M.SCHEMA,
+    app = {
+      book = options.book or "journey",
+      bundle = options.bundle or "com.kwiksher.kwik5.journey",
+    },
+    entitlement = {
+      product = options.product or "journey_archive",
+      provider = "none",
+      active = false,
+      state = "UNKNOWN",
+      activationId = nil,
+      updatedAt = now(),
+    },
+    catalog = { etag = nil, fetchedAt = nil, latest = nil, baseUrl = nil, journeys = {} },
+    downloads = {},
+    thumbs = {},
+    ui = { lastOpened = nil, lastKind = "html" },
+  }
+end
+
+-- ------------------------------------------------------------------ shape
+
+-- A file written by an older/newer build must still be readable: fill what is missing, never
+-- invent entitlement, never drop a download (`R-7`).
+local function normalize(index)
+  index.schemaVersion = index.schemaVersion or M.SCHEMA
+  index.app = index.app or {}
+  index.entitlement = index.entitlement or {}
+  index.catalog = index.catalog or {}
+  index.downloads = index.downloads or {}
+  index.thumbs = index.thumbs or {}
+  index.ui = index.ui or {}
+  if type(index.catalog.journeys) ~= "table" then index.catalog.journeys = {} end
+  if index.entitlement.active == nil then index.entitlement.active = false end
+  if index.ui.lastKind == nil then index.ui.lastKind = "html" end
+  return index
+end
+
+-- ------------------------------------------------------------------ load
+
+--- @return index, status  status ∈ fresh | ok | rebuilt | unsupported
+function M.load(options)
+  options = options or {}
+  local body, readErr = paths.read(M.FILE)
+  if not body then
+    return normalize(M.empty(options)), "fresh", readErr
+  end
+  local ok, decoded = pcall(json.decode, body)
+  if not ok or type(decoded) ~= "table" then
+    M.quarantine()
+    return normalize(M.empty(options)), "rebuilt", "index.json was not JSON"
+  end
+  if decoded.schemaVersion ~= nil and decoded.schemaVersion ~= M.SCHEMA then
+    -- unknown schema: read-only mode, refuse to download (R-7) — but list what is there
+    return normalize(decoded), "unsupported", "schema " .. tostring(decoded.schemaVersion)
+  end
+  return normalize(decoded), "ok"
+end
+
+function M.quarantine()
+  local body = paths.read(M.FILE)
+  if not body then return false end
+  paths.remove(M.BAD)                     -- one slot; the previous corrupt file is not a museum
+  local ok, err = paths.rename(M.FILE, M.BAD)
+  return ok, err
+end
+
+-- ------------------------------------------------------------------ save
+
+-- Write a sibling temp then rename: a kill leaves either the old file or the new one, never a
+-- half-written index (`R-10` for the record rather than the media).
+function M.save(index)
+  local ok, encoded = pcall(json.encode, normalize(index))
+  if not ok then return nil, "encode failed: " .. tostring(encoded) end
+  local tmp = paths.partial(M.FILE)
+  local written, writeErr = paths.write(tmp, encoded)
+  if not written then return nil, writeErr end
+  local renamed, renameErr = paths.rename(tmp, M.FILE)
+  if not renamed then return nil, renameErr end
+  return true
+end
+
+-- ------------------------------------------------------------------ reconcile
+
+--- Adopt folders that exist, demote records whose files are gone. Returns index, changes[].
+function M.reconcile(index)
+  local changes = {}
+  local seen = {}
+
+  for _, id in ipairs(paths.list(paths.JOURNEYS_DIR())) do
+    local dir = paths.journeyDir(id)
+    if paths.isDir(dir) then
+      seen[id] = true
+      local record = index.downloads[id]
+      local meta = nil
+      local body = paths.read(paths.join(dir, "meta.json"))
+      if body then
+        local ok, decoded = pcall(json.decode, body)
+        meta = ok and type(decoded) == "table" and decoded or nil
+      end
+      if meta and meta.files and meta.files.html then
+        local htmlPath = paths.join(dir, "journey.html")
+        local size = paths.size(htmlPath)
+        local expected = tonumber(meta.files.html.bytes)
+        local complete = size ~= nil and expected ~= nil and size == expected
+        if not record then
+          index.downloads[id] = {
+            id = id,
+            date = meta.date or id,
+            title = meta.title or id,
+            status = complete and "complete" or "partial",
+            source = "recovered",
+            files = {},
+            downloadedAt = nil,
+            -- `complete and nil or "…"` is always the string: (nil or x) == x. Write it as a branch.
+            lastError = (not complete) and "folder recovered, size mismatch" or nil,
+          }
+          for role, ref in pairs(meta.files or {}) do
+            index.downloads[id].files[role] = {
+              name = paths.fileName(role),
+              bytes = tonumber(ref.bytes),
+              sha256 = ref.sha256,
+              verified = false,
+            }
+          end
+          changes[#changes + 1] = "adopted " .. id .. " (" .. index.downloads[id].status .. ")"
+        elseif record.status ~= "complete" and complete then
+          record.status = "complete"
+          record.lastError = nil
+          changes[#changes + 1] = "promoted " .. id .. " to complete"
+        end
+      elseif not record then
+        changes[#changes + 1] = "ignored " .. id .. " (no readable meta.json)"
+      end
+    end
+  end
+
+  for id, record in pairs(index.downloads) do
+    if not seen[id] and (record.status == "complete" or record.status == "partial") then
+      record.status = "partial"
+      record.lastError = "files are gone"
+      changes[#changes + 1] = "demoted " .. id .. " (files are gone)"
+    end
+  end
+
+  return index, changes
+end
+
+-- ------------------------------------------------------------------ entitlement + downloads
+
+function M.setEntitlement(index, entitlement)
+  local current = index.entitlement or {}
+  local active = entitlement.active == true
+  local state = entitlement.state or (active and "GRANTED" or "NOT_GRANTED")
+  local changed = (current.active == true) ~= active or current.state ~= state
+  index.entitlement = {
+    product = entitlement.product or current.product or "journey_archive",
+    provider = entitlement.provider or current.provider or "none",
+    active = active,
+    state = state,
+    activationId = entitlement.activationId or nil,
+    updatedAt = now(),
+  }
+  return index, changed
+end
+
+function M.upsertDownload(index, record)
+  index.downloads[record.id] = record
+  return record
+end
+
+function M.download(index, id)
+  return index.downloads[id]
+end
+
+function M.setThumb(index, id, thumb)
+  if thumb then index.thumbs[id] = thumb else index.thumbs[id] = nil end
+end
+
+return M

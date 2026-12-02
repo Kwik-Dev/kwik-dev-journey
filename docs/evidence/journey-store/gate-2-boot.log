@@ -1,0 +1,8 @@
+[journey] boot shim setTimeout installed
+[journey] native_dir installed
+[journey] index status=rebuilt note=index.json was not JSON
+[journey] index rebuilt from folders (the old file is index.json.bad)
+[journey] store provider=apple debug=true
+[journey] stores canary=ok
+[journey] boot schema=1 entries=1 entitled=false catalog=pending journeys=0 target=dev provider=apple mediaToken=false
+journey.lua:33	[journey] catalog=fetched journeys=1 latest=2026-01-01

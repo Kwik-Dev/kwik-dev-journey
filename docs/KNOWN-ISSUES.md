@@ -321,3 +321,55 @@ takes the first button.
 **Verdict.** Pass. Phase 5's gate can rely on the store; `entitlement.lua` must call
 `iap.saveInventory()`, and the paywall must not report a purchase as durable before that call
 returns without error.
+
+## 16. The vendored nanostores port needed four patches before it ran at all — `worked around`
+
+**Symptom.** `require("nanostores")` loaded, but every use died, one bug at a time:
+
+```
+create-store.lua:28  bad argument #1 to 'pairs' (table expected, got function)
+create-store.lua:29  attempt to call upvalue 'init' (a table value)
+create-derived.lua:15  attempt to call method 'map' (a nil value)
+stores.lua:108       attempt to perform arithmetic on a table value
+```
+
+**Evidence.** Each line is one run of the app; the fixes are in
+`custom/journey/vendor/nanostores/` and marked `PATCHED`:
+
+| file | what the generated Lua did | patch |
+| --- | --- | --- |
+| `lib/create-store.lua` | on the first `listen`, printed the initial value with `pairs(init)` **and then** called `init(_G)` | only call it when it is a function |
+| `lib/get-value.lua` | read the value from the listener's **first** argument, which is `_G` because listeners are called as `(self, value)` | take the second argument |
+| `lib/create-derived.lua` | called `stores:map(…)`, a TypeScriptToLua method nothing installs on Lua tables | plain loops |
+| `lib/create-derived.lua` | `__TS__ArrayIsArray(aStore)` is true (a store is a plain table), so the loop ran over zero elements; and `cb(_G, __TS__Spread(values))` handed `cb` one table instead of N values | a store is recognised by its `listen` method; `unpack` the values |
+
+**And one thing that is not a bug but still shapes the layout.** The Kwik plugin wraps `require` and
+rewrites `lib.effect` → `nanostores.lib.effect` (the wrapper is visible commented-out in
+`lua_modules/index.lua` and live in `kwik.lua`). Requiring the vendored copy by an absolute name
+therefore resolves *inside the rewrite*: `require("custom.journey.vendor.nanostores.lib.effect")`
+came back as `custom.journey.vendor.nanostores.nanostores.lib.effect`. So the vendored files keep
+their original `require("lib.…")` names, `journey.boot` prepends
+`custom/journey/vendor/?.lua` to `package.path`, and the plugin's rewrite then lands on the vendored
+`nanostores/lib/*.lua`. The headless suite (`tests/run.lua`) installs the same one-line mapping.
+
+**Verdict.** Worked around, and `stores.canary()` is the regression test: it creates a store, derives
+a value and writes once, so any of the four patches going missing fails at boot with
+`[journey] stores canary=FAILED` instead of a blank archive. `tests/stores_spec.lua` runs the same
+canary headless.
+
+## 17. `iap_badger`'s salt must be stable across app updates
+
+**Do.** Compare §15's first boot with a second one after the salt changed.
+
+**Evidence.** Boot with the S-0.4 spike's salt wrote `journey_store.txt`; the next boot, using a
+different salt, logged `[journey] store inventory=bad_hash — prompting restore` and emptied the
+inventory. A hash is computed over `salt .. contents` (`iap_badger.lua:313`), so *any* salt change
+reads as tampering and the inventory is cleared.
+
+**Consequence.** A per-build salt — which is what the siteground Polar demo does for its own
+activation file — would erase a paid purchase on every App Store update, and the user would see the
+archive lock itself until they pressed Restore. The store therefore uses one stable salt
+(`journey-inventory-v1`), and a change to it is a migration, not a build step.
+
+**Verdict.** Worked around by policy, recorded here so nobody "improves" it back into a per-build
+value.

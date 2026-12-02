@@ -1,0 +1,214 @@
+-- custom/journey.lua — the store's public face and its boot sequence (design §5.1, §5.3).
+--
+-- `main.lua` calls `boot{}` once, after the plugin is required and before `kwik.bootstrap`. Every
+-- step is pcall-guarded: a broken store must leave a working app that says why in the log (R-19),
+-- never a white screen.
+--
+--   main.lua
+--    └─ journey.boot{ book, page }
+--        0. setTimeout shim            before the first nanostore exists (DESIGN §7.3)
+--        1. config                     endpoints, limits, env assertions (T-2.8)
+--        2. native_dir.install()       the per-layer base-dir patch (§6.2) — before the preludes run
+--        3. paths.ensure()             journeys/, thumbs/
+--        4. index_json.load()          quarantine + rebuild on corruption (T-2.2)
+--        5. reconcile()                adopt folders, demote missing files (R-5)
+--        6. entitlement.init()         select the provider, read the gate
+--        7. stores canary + rows$      the grid's data, before any UI exists
+--        8. sync()                     conditional GET /v1/catalog, one timer later
+
+local config = require("custom.journey.config")
+local paths = require("custom.journey.paths")
+local index_json = require("custom.journey.index_json")
+local catalog = require("custom.journey.catalog")
+local stores = require("custom.journey.stores")
+local entitlement = require("custom.journey.entitlement")
+local remote = require("custom.journey.remote")
+local native_dir = require("custom.journey.native_dir")
+
+local J = {}
+
+J.SCHEMA = 1
+
+local function log(fmt, ...)
+  print("[journey] " .. string.format(fmt, ...))
+end
+
+J.log = log
+
+local function guard(step, fn)
+  local ok, result = pcall(fn)
+  if not ok then
+    log("%s failed: %s", step, tostring(result))
+    return nil
+  end
+  return result
+end
+
+-- ------------------------------------------------------------------ state the UI reads
+
+function J.index() return J._index end
+function J.config() return J._config end
+function J.stores() return J._stores end
+function J.entitlement() return J._entitlement end
+function J.rows() return J._stores and J._stores:getRows() or {} end
+function J.entitled() return J._entitlement and J._entitlement:entitled() or false end
+
+-- ------------------------------------------------------------------ boot
+
+function J.boot(options)
+  options = options or {}
+  J._options = options
+
+  -- 0. nanostores calls a global `setTimeout` that Solar2D does not define, and `getValue` reaches
+  --    it through `createDerived` — so the shim has to exist before the first store, not after.
+  -- nanostores is vendored because `Solar2D/lua_modules/` is gitignored (T-2.7). Its generated
+  -- files require each other as `lib.*`, so the vendored directory goes on package.path once.
+  local resourceRoot = system.pathForFile("", system.ResourceDirectory)
+  package.path = resourceRoot .. "custom/journey/vendor/?.lua;" .. package.path
+
+  if rawget(_G, "setTimeout") == nil then
+    _G.setTimeout = function(_, fn, milliseconds)
+      return timer.performWithDelay(math.max(1, math.floor(milliseconds or 0)), fn)
+    end
+    log("boot shim setTimeout installed")
+  end
+
+  -- 1. configuration
+  local cfg = guard("config", config.load)
+  if not cfg then
+    log("boot config=broken — the store is disabled for this run")
+    J._disabled = true
+    return J
+  end
+  J._config = cfg
+  for _, problem in ipairs(cfg.problems or {}) do
+    log("config problem: %s", problem)
+  end
+  if #(cfg.problems or {}) > 0 then
+    log("boot config=refused target=%s", cfg.target)
+    J._disabled = true
+    return J
+  end
+
+  -- 2. the per-layer base-dir patch must be in place before any page prelude runs
+  if (cfg.targetTable.sourceMode or "layers") == "layers" then
+    guard("native_dir", native_dir.install)
+  end
+
+  -- 3. the directories the record talks about
+  guard("paths", function()
+    paths.mkdir(paths.JOURNEYS_DIR())
+    paths.mkdir(paths.THUMBS_DIR())
+  end)
+
+  -- 4 + 5. the record
+  local index = guard("index_json.load", function()
+    local loaded, status, note = index_json.load({ book = options.book or config.BOOK })
+    log("index status=%s%s", tostring(status), note and (" note=" .. tostring(note)) or "")
+    if status == "rebuilt" then log("index rebuilt from folders (the old file is index.json.bad)") end
+    if status == "unsupported" then log("index schema unsupported — read-only this run") end
+    J._indexStatus = status
+    return loaded
+  end)
+  if not index then
+    J._disabled = true
+    return J
+  end
+  J._index = index
+
+  local _, changes = guard("reconcile", function() return index_json.reconcile(index) end) or {}
+  for _, change in ipairs(changes or {}) do log("reconcile %s", change) end
+  if J._indexStatus ~= "ok" or #(changes or {}) > 0 then
+    guard("index_json.save", function() return index_json.save(index) end)
+  end
+
+  -- 6. the gate
+  local gate = entitlement.new{}
+  J._entitlement = gate
+  gate:attachIndex(index)
+  guard("entitlement", function()
+    return gate:init{
+      target = cfg.target,
+      targetTable = cfg.targetTable,
+      salt = options.salt,
+    }
+  end)
+  if gate:reconcile() then
+    guard("index_json.save", function() return index_json.save(index) end)
+  end
+
+  -- 7. the grid's data, plus the canary that proves the store shim works
+  J._stores = stores.new{}
+  local canary = guard("canary", function() return { stores.canary() } end) or { false }
+  if canary[1] then
+    log("stores canary=ok")
+  else
+    log("stores canary=FAILED value=%s — the setTimeout shim is not doing its job",
+      tostring(canary[2]))
+  end
+  J._stores:setIndex(index, { entitled = gate:entitled() })
+
+  log("boot schema=%d entries=%d entitled=%s catalog=%s journeys=%d target=%s provider=%s mediaToken=%s",
+    J.SCHEMA, catalog.completeCount(index), tostring(gate:entitled()), "pending",
+    #catalog.journeys(index), cfg.target, gate:providerName(), tostring(cfg.mediaToken))
+
+  -- 8. the network, one frame later so boot never waits on it
+  timer.performWithDelay(0, function() guard("sync", function() return J.sync() end) end)
+  return J
+end
+
+-- ------------------------------------------------------------------ sync
+
+function J.sync(callback)
+  if J._disabled or not J._config or not J._index then
+    if callback then callback(false, "disabled") end
+    return
+  end
+  local index = J._index
+  local cfg = J._config
+  local client = J._remote or remote.new{}
+  J._remote = client
+
+  client:fetchCatalog({ url = cfg.catalogUrl, etag = index.catalog.etag,
+    timeoutMs = cfg.limits.catalogTimeoutMs }, function(ok, fetched, etag, err)
+    if not ok then
+      log("catalog=error reason=%s detail=%s", tostring(etag), tostring(err))
+      if callback then callback(false, etag) end
+      return
+    end
+    if etag == "not_modified" then
+      log("catalog=not_modified etag=%s", tostring(index.catalog.etag))
+      if callback then callback(true, "not_modified") end
+      return
+    end
+    index.catalog = catalog.merge(index.catalog, {
+      journeys = fetched.journeys or {},
+      latest = fetched.latest,
+      baseUrl = fetched.baseUrl,
+      etag = etag,
+      fetchedAt = paths.stamp(),
+    })
+    index_json.save(index)
+    J._stores:setIndex(index, { entitled = J:entitled() })
+    log("catalog=fetched journeys=%d latest=%s", #index.catalog.journeys,
+      tostring(index.catalog.latest))
+    if J._onCatalog then J._onCatalog(index.catalog) end
+    if callback then callback(true, "fetched") end
+  end)
+end
+
+function J.onCatalog(fn) J._onCatalog = fn end
+
+-- ------------------------------------------------------------------ verbs the UI will use
+
+function J.download(id, callback)
+  local downloader = require("custom.journey.downloader")
+  return downloader.new{ journey = J }:enqueue(id, callback)
+end
+
+function J.delete(id, callback)
+  local downloader = require("custom.journey.downloader")
+  return downloader.new{ journey = J }:delete(id, callback)
+end
+
+return J
