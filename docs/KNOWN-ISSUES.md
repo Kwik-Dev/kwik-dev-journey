@@ -515,3 +515,38 @@ path alone, so a *locked* card had no artwork even though `thumbs/<id>.jpg` was 
 catalog listed it (T-2.4: "thumbs appear for locked entries too", R-54: they are shop-window
 content, not paid media). `journey.prefetchThumbs()` now runs at the end of every catalog sync, for
 every entry, before any download exists.
+
+## 22. A hidden-then-shown page does not re-run its layers' `create`, so the latest page came back blank — `fixed`
+
+**Symptom.** `latest → archive → latest` returns an empty plate: no movie, no story. Nothing errors.
+Found while closing #2 (issue #3); not caused by it — the object was already lost on the first page
+transition, and closing the viewer only removed what had been covering the hole.
+
+**Measurement.** Temporary logging in the `native_dir` wrappers, one round trip:
+
+```
+create video_placeholder base=<App Support>     create web_placeholder base=<App Support>
+show video obj=true x=187.5 y=253.5 …           show web obj=true …
+show video obj=false                            show web obj=true … visible=false
+```
+
+`create` never fires again — Composer reuses the scene and only the `show`/`hide` phases run — so the
+two facts that break the page are:
+
+* `layer_video.didHide` does `obj:removeSelf()` and `self.obj = nil` (non-singleton branch), while
+  `layer_web.didHide` only sets `isVisible = false` and survives. That asymmetry is why the movie
+  vanished and the story did not.
+* `layer_video.create` has already removed the authored placeholder (`sceneGroup[target]`) when it
+  built the movie the first time, so a naive "call create again" fails with
+  `attempt to index local 'targetObj' (a nil value)` — measured.
+
+**Fix.** `custom/journey/native_dir.lua` wraps each bound layer's `didShow`: when its `obj` is nil it
+first re-creates the authored placeholder (the layout layer, `App.<book>.components.<page>.layers.
+<target>`), then the native layer itself, and logs
+`[journey] layers recreated video_placeholder on show ok=true`. Doing it in `didShow` puts it before
+any component that arms a tap or measures the slot (`pageLayout` does), so the FULL chip ends up
+wired to the object that actually exists.
+
+**Evidence** (iPhone 6 skin, 2026-12-02): `lifecycle-after-return-portrait.png` and
+`lifecycle-after-return-landscape.png` — the movie and the `DOWNLOADED · 2026-01-01` line are back
+after the round trip, portrait and after `Hardware → Rotate Left`.

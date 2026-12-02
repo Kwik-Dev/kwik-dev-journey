@@ -252,10 +252,11 @@ Verified in the iPhone 6 skin: `viewer html centre=188,312 size=375x625`, `viewe
 centre=188,312 size=375x211`, STORY→VIDEO→STORY toggles without re-fetching the page, and
 `gotoPage("latest")` with the viewer open logs `viewer close` and leaves no surface behind.
 
-One thing this reference does **not** cover, found the same day: returning to a cached Kwik page does
-not re-run its layer `create`, so the latest page's own `video`/`web` layers are gone after
-latest → archive → latest. That is upstream page-lifecycle behaviour, not the store's, and it needs
-its own entry before the device run.
+The page-lifecycle gap found the same day — returning to a cached Kwik page does not re-run its
+layers' `create`, so `latest` came back blank after latest → archive → latest — is fixed in
+`custom/journey/native_dir.lua` (recreate the authored slot, then the native layer, from `didShow`)
+and recorded as `KNOWN-ISSUES` §22. It belongs to §4.1: a page slot must exist and be visible every
+time the page is shown, not only the first time it is created.
 
 ## 7. Changelog
 
