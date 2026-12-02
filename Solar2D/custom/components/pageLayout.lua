@@ -59,12 +59,23 @@ local function layoutSlots(UI)
   if not sceneGroup then
     return
   end
+  -- the slot centres come from the store, which also sizes them through `layerProps` (a native view
+  -- cannot be resized after create), so the plate, the caption and the view agree by construction;
+  -- the plugin's own `slotRect` stays as the fallback for a page the store does not own
+  local okRects, rects = pcall(function()
+    return require("custom.journey.layers").slotRects()
+  end)
   for _, name in ipairs({ "video_placeholder", "web_placeholder" }) do
+    local key = name:match("^(%a+)") -- video / web
+    local rect = okRects and rects and rects[key] or nil
     local x, y, w, h = slotRect(name)
     local obj = sceneGroup[name]
-    if x and obj then
-      obj.x, obj.y = x, y
-      obj.width, obj.height = w, h
+    if obj and (rect or x) then
+      obj.x, obj.y = rect and rect.cx or x, rect and rect.cy or y
+      if rect then obj.width, obj.height = rect.w, rect.h end
+      print(string.format("[pageLayout] slot %s -> %.1f,%.1f (asked %.1f,%.1f) content %.0fx%.0f",
+        name, obj.x or -1, obj.y or -1, rect and rect.cx or x or -1, rect and rect.cy or y or -1,
+        display.actualContentWidth or -1, display.actualContentHeight or -1))
     end
   end
   local bg = sceneGroup["bg"]
@@ -90,11 +101,27 @@ function M:didShow(UI)
     layers   = { "video_placeholder", "web_placeholder" },
     hide     = { "bg" },
     hotspots = {
-      { name = "video_placeholder", label = "FULL" },
-      { name = "web_placeholder",   label = "FULL" },
+      { name = "video_placeholder", label = "FULL", icon = "video" },
+      { name = "web_placeholder",   label = "FULL", icon = "web" },
     },
   })
   print("[pageLayout] fullscreen armed on " .. tostring(armed) .. " layer(s)")
+  -- arm() lays the surfaces out from the plugin's own rect while it builds the chips, so the
+  -- store's placement has to be re-applied after it — otherwise the view sits at the plugin's
+  -- position and the caption sits at ours. The chips move onto their own caption lines for the same
+  -- reason: a chip 12 px under a slot lands on the next slot's caption once the slots are 147 tall.
+  layoutSlots(UI)
+  local okRects, rects = pcall(function()
+    return require("custom.journey.layers").slotRects()
+  end)
+  if okRects and rects then
+    for key, rect in pairs(rects) do
+      local chip = fullscreen.chip(key .. "_placeholder")
+      if chip then
+        chip.x, chip.y = rect.x + rect.w - 33, rect.y - 18
+      end
+    end
+  end
 
   if debugUI then
     local guides = require("custom.guides")
@@ -112,11 +139,11 @@ function M:didShow(UI)
       -- arrangement rather than re-deriving one
       layoutSlots(UI)
       timer.performWithDelay(60, function()
-        layoutSlots(UI)
         local fullscreen = require("custom.fullscreen")
         if fullscreen.layout then
           fullscreen.layout()
         end
+        layoutSlots(UI)   -- the store's rect wins; fullscreen.layout() moves the surface to its own
       end)
     end)
   end

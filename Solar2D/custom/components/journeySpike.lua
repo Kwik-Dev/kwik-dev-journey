@@ -321,10 +321,14 @@ function M:didShow(UI)
       log("S-0.3 web.obj=%s video.obj=%s video.currentTime=%s video.totalTime=%s",
         tostring(web.obj ~= nil), tostring(video.obj ~= nil),
         tostring(video.obj and video.obj.currentTime), tostring(video.obj and video.obj.totalTime))
-      local v = video.obj
-      if v then
-        log("S-0.3 video geometry x=%s y=%s w=%s h=%s visible=%s", tostring(v.x), tostring(v.y),
-          tostring(v.width), tostring(v.height), tostring(v.isVisible))
+      for _, entry in ipairs({ { "video", video.obj }, { "web", web.obj } }) do
+        local o = entry[2]
+        if o then
+          log("S-0.3 %s geometry x=%s y=%s w=%s h=%s visible=%s", entry[1], tostring(o.x),
+            tostring(o.y), tostring(o.width), tostring(o.height), tostring(o.isVisible))
+        else
+          log("S-0.3 %s has no object", entry[1])
+        end
       end
     end)
     return

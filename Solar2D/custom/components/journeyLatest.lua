@@ -31,6 +31,63 @@ function M.gotoPage(name, effect) return gotoPage(name, effect) end
 local state_visible = false
 local nav_done = false
 
+--- One glyph per surface kind: a play triangle for the movie, a page with three rules for the report.
+--- Drawn as vectors rather than shipped as images so a colour change costs nothing.
+local function glyph(parent, kind, x, y, size, tint)
+  local g = display.newGroup()
+  parent:insert(g)
+  g.x, g.y = x, y
+  local frame = display.newRoundedRect(g, 0, 0, size, size, math.max(2, size * 0.18))
+  frame:setFillColor(tint[1], tint[2], tint[3], 0.9)
+  if kind == "video" then
+    local half = size * 0.22
+    local triangle = display.newPolygon(g, size * 0.06, 0, { -half, -half, -half, half, half * 1.3, 0 })
+    triangle:setFillColor(1, 1, 1, 0.95)
+  else
+    local ink = { 1, 1, 1, 0.95 }
+    for i = 0, 2 do
+      local line = display.newRoundedRect(g, 0, -size * 0.18 + i * size * 0.18,
+        size * (0.52 - i * 0.06), math.max(1.5, size * 0.08), 1)
+      line:setFillColor(unpack(ink))
+    end
+  end
+  return g
+end
+
+--- A caption above each slot: which surface it is, how big the file is, how long it runs. Without
+--- this the two native views are 215x121 and nothing on screen says which one is the movie.
+local function buildSlotLabels()
+  local journey = require("custom.journey")
+  local layers = require("custom.journey.layers")
+  local format = require("custom.journey.format")
+  local index = journey.index()
+  local src = layers.source(index)
+  local entry = index and index.catalog
+  local record = index and index.downloads and index.downloads[src.id or ""]
+  local rects = layers.slotRects()
+  local tint = { 0.16, 0.19, 0.24 }
+
+  local function row(kind, rect, text)
+    local label = display.newText{ parent = group, text = text, x = rect.x + 26, y = rect.y - 12,
+      font = native.systemFontBold, fontSize = 10 }
+    label.anchorX, label.anchorY = 0, 1
+    label:setFillColor(0.30, 0.33, 0.38)
+    glyph(group, kind, rect.x + 10, rect.y - 20, 14, tint)
+  end
+
+  local mp4 = (record and record.entry and record.entry.files and record.entry.files.mp4) or {}
+  local html = (record and record.entry and record.entry.files and record.entry.files.html) or {}
+  local duration = entry and nil
+  for _, journeyEntry in ipairs(entry and entry.journeys or {}) do
+    if journeyEntry.id == src.id then duration = journeyEntry.durationSec end
+  end
+  local minutes = duration and string.format("%d:%02d", math.floor(duration / 60), duration % 60)
+
+  row("video", rects.video, string.format("VIDEO · %s%s", format.bytes(mp4.bytes or 0),
+    minutes and (" · " .. minutes) or ""))
+  row("web", rects.web, string.format("WEB · journey.html · %s", format.bytes(html.bytes or 0)))
+end
+
 local function build(UI)
   local journey = require("custom.journey")
   local layers = require("custom.journey.layers")
@@ -51,6 +108,8 @@ local function build(UI)
     log("ARCHIVE tapped (group listener)")
     gotoPage("archive", "slideLeft")
   end)
+
+  buildSlotLabels()
 
   -- the bound source, in one line, so a support screenshot says what is on screen
   local src = layers.source(journey.index())

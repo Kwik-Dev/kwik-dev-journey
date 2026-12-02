@@ -152,11 +152,22 @@ movie plus the latest page's chip row and the viewer's chip row on the same line
 
 ### 4.1 latest — the authored Kwik page (not a store surface)
 
-The page owns the layout; the store only adds the chip row and one line of text.
+The page owns the layout; the store adds the chip row, one line of text, and the slot geometry.
 
-* The page's `video_placeholder` / `web_placeholder` layers keep the authored `layerProps`
-  (`x 960 y 320 215×121`, i.e. `240, 80 215×121` after the `/4` conversion their class applies) and
-  the class's own centre address. `layers.bind()` only swaps the file.
+* **Slot sizes are set before the scene builds them.** `layers.slotRects()` returns the two rects and
+  `layers.slotLayout()` writes them onto the authored `layerProps`, because a native view cannot be
+  resized after create (§1) — the authored `215×121` was about a third of the plate each and nothing
+  on screen said which one was the movie.
+* The two slots are centred on the page's 480×320 design band: movie `261×147` (16:9, so it is
+  letterbox-free), report `351×147`, 20 pt apart. In a 375×812 content that is `187,322` and
+  `187,489`; the numbers are derived, never typed (§2).
+* **Each slot is captioned**, in the store's chrome, outside the native rect where a Corona object can
+  be seen: a glyph (play = movie, page = report) and `VIDEO · 34.0 MB · 1:27` / `WEB · journey.html ·
+  886 KB`. Without it the two native views are indistinguishable — they can show the *same* content,
+  because a journey's MP4 is a recording of its own report.
+* The FULL chip is an **icon button** (`▶ FULL` / `▤ FULL`), placed on its own caption line at the
+  slot's right edge. Placing it 12 pt under a slot (the plugin's default) put it on the *next* slot's
+  caption once the slots grew.
 * `ARCHIVE` chip: left edge `plate.x`, `88 × 22`, `y = strip centre`.
 * Source line (`DOWNLOADED · 2026-01-01` or `EMBEDDED`): right edge `plate.right`, `y = strip centre`,
   10 pt, 58 % grey.

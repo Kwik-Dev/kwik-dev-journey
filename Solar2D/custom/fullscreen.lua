@@ -120,12 +120,39 @@ local function dropChip(name)
   if chip then pcall(function() chip:removeSelf() end); chips[name] = nil end
 end
 
-local function makeChip(label, w, h, onTap)
+--- An icon button, not a text button: on the latest page there are two native views side by side and
+--- "FULL / FULL" said nothing about which one it would open. The glyph says it (play = movie, page =
+--- report) and the label stays for anyone reading a screenshot.
+local function chipGlyph(g, kind, x, size)
+  if kind == "video" then
+    local half = size * 0.34
+    local triangle = display.newPolygon(g, x, 0, { -half, -half, -half, half, half * 1.35, 0 })
+    triangle:setFillColor(0.44, 0.82, 0.68)
+  elseif kind == "web" then
+    local frame = display.newRect(g, x, 0, size * 0.78, size)
+    frame:setFillColor(1, 1, 1, 0.18)
+    frame.strokeWidth = 1
+    frame:setStrokeColor(0.44, 0.82, 0.68, 0.9)
+    for i = 0, 1 do
+      local line = display.newRect(g, x, -size * 0.18 + i * size * 0.3, size * 0.5, 1)
+      line:setFillColor(0.44, 0.82, 0.68, 0.9)
+    end
+  end
+end
+
+local function makeChip(label, w, h, onTap, icon)
   local g = display.newGroup()
-  g.name = "fullscreen_chip_" .. label
+  g.name = "fullscreen_chip_" .. tostring(icon or label)
   display.newRect(g, 0, 0, w, h):setFillColor(0.11, 0.16, 0.21, 0.95)
-  display.newText({ parent = g, text = label, font = native.systemFontBold, fontSize = 9 })
-    :setFillColor(0.44, 0.82, 0.68)
+  local textX = 0
+  if icon then
+    local glyphSize = h * 0.62
+    chipGlyph(g, icon, -w * 0.5 + glyphSize * 0.75 + 4, glyphSize)
+    textX = glyphSize * 0.55
+  end
+  local text = display.newText({ parent = g, text = label, font = native.systemFontBold, fontSize = 9 })
+  text:setFillColor(0.44, 0.82, 0.68)
+  text.x = textX
   g:addEventListener("tap", function() onTap(); return true end)
   return g
 end
@@ -272,12 +299,13 @@ function M.arm(UI, opts)
 
   for _, hotspot in ipairs(opts.hotspots or {}) do
     local name, label = hotspot.name or hotspot, hotspot.label or "FULL"
+    local icon = type(hotspot) == "table" and hotspot.icon or nil
     local x, y, w, h = slotRect(name, UI)
     if x and UI.sceneGroup then
       dropChip(name)
       local chip = makeChip(label, math.min(w, CHIP_W), CHIP_H, function()
         M.toggle(name, { UI = UI, hide = opts.hide, name = name })
-      end)
+      end, icon)
       chip.x, chip.y = x, y + h * 0.5 + 12
       UI.sceneGroup:insert(chip)
       chips[name] = chip

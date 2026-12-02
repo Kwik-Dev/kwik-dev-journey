@@ -49,10 +49,70 @@ function M.source(index)
   }
 end
 
+--- Where the two slots go, in CONTENT coordinates.
+---
+--- The authored placeholders are 215x121 — about a third of the plate each, which is too small to
+--- tell a report from a movie at a glance. A native view cannot be resized after create (there is no
+--- `resize`, KNOWN-ISSUES §19), so the size has to be on `layerProps` BEFORE the scene builds it,
+--- which is what `slotLayout()` writes and what this module then reports to the page chrome.
+local function contentMetrics()
+  local w = display.actualContentWidth or display.contentWidth
+  local h = display.actualContentHeight or display.contentHeight
+  return w, h
+end
+
+function M.slotRects()
+  local w, h = contentMetrics()
+  local sw = w - 24                       -- the widest a slot may be
+  local sh = math.min(math.floor(sw * 0.42), 147)
+  local gap = 20
+  local artTop = (h - 320) * 0.5          -- the page's design band (480x320) centred in the content
+  local total = sh * 2 + gap
+  local top = artTop + math.max(0, (320 - total) * 0.5)
+  local vw = math.floor(sh * 16 / 9)      -- the movie keeps its shape, so it is letterbox-free
+  return {
+    video = { x = (w - vw) * 0.5, y = top, w = vw, h = sh, cx = w * 0.5, cy = top + sh * 0.5 },
+    web   = { x = (w - sw) * 0.5, y = top + sh + gap, w = sw, h = sh,
+              cx = w * 0.5, cy = top + sh + gap + sh * 0.5 },
+  }
+end
+
+--- Write the slot geometry onto the authored layers, in the units each class reads.
+---
+--- Both classes position themselves from the placeholder's `localToContent(0, 0)` — which is its
+--- CENTRE because the placeholder has anchor 0.5 — but `layer_web` adds another half width/height on
+--- top (its own centre correction), so the web placeholder has to be authored half a slot up and to
+--- the left of where the view should land.
+function M.slotLayout(book, page)
+  local okLayout, videoLayout = pcall(require, "App." .. book .. ".components." .. page
+    .. ".layers.video_placeholder")
+  local okWeb, webLayout = pcall(require, "App." .. book .. ".components." .. page
+    .. ".layers.web_placeholder")
+  if not (okLayout and okWeb) then return end
+  local _, h = contentMetrics()
+  local ox = (display.contentWidth - 480) * 0.5
+  local oy = (h - 320) * 0.5
+  local rects = M.slotRects()
+
+  local video = rects.video
+  local props = videoLayout.layerProps
+  props.width, props.height = video.w, video.h
+  props.x, props.y = (video.cx - ox) / 0.25, (video.cy - oy) / 0.25
+
+  local web = rects.web
+  local wprops = webLayout.layerProps
+  wprops.width, wprops.height = web.w, web.h
+  wprops.x = (web.cx - web.w * 0.5 - ox) / 0.25
+  wprops.y = (web.cy - web.h * 0.5 - oy) / 0.25
+end
+
 --- Bind the latest page's `web` and `video` layers to `src`. Called from the page prelude, so it
 --- runs before the scene instantiates the classes.
 function M.bind(book, page)
   local journey = require("custom.journey")
+  -- size and place the slots before the scene builds them (a native view cannot be resized later)
+  local okLayout, layoutErr = pcall(function() M.slotLayout(book, page) end)
+  if not okLayout then journey.log("latest slot layout failed: %s", tostring(layoutErr)) end
   local src = M.source(journey.index())
   if src.kind ~= "downloaded" then
     journey.log("latest source=embedded")
