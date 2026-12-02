@@ -6,6 +6,11 @@ env.lang   = ""
 env.restore = false
 --
 env.mode = "development"
+-- Scripted gate runs only (see journeyLatest.lua / journeyArchive.lua). Uncomment one pair to drive
+-- a page transition or a viewer step for a screenshot; never set in a build.
+-- env.journeyAutoNav = "archive"
+-- env.journeyAutoArchive = "viewer"   -- paywall | purchase | viewer | delete | nil
+-- env.journeyAutoViewerToggle = false
 -- env.mode = "production"
 -- env.mode = "debug" -- need kawik5-plugin src from kwiksher's repo
 
@@ -113,6 +118,8 @@ if env.setPlugin(env.mode)  then
         "myComponent",
         "pageLayout",
         "thumbnailNavigation",
+        "journeyLatest",
+        "journeyArchive",
         "journeySpike", -- THROWAWAY phase-0 spike harness, remove with custom/components/journeySpike.lua
         "index"
         -- "keyboardNavigation",

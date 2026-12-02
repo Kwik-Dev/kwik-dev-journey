@@ -420,3 +420,41 @@ run, where the platform API is the real `NSURLSession` and not this Simulator sh
    before running, because a cached thumbnail answers synchronously: the result was stored and
    nobody ever sent the next event (`bb.__again`). The thumbnail is now fire-and-forget — it is
    artwork, not part of the journey (R-60) — so the tree never waits on it at all.
+
+## 19. `native.newVideo` keeps its SIZE and throws away its POSITION — `open`
+
+**Symptom.** The viewer created a video at `(260, 120, 320, 180)`; the clip drew 320×180 at the
+window's **top-left** instead.
+
+**Evidence.** `docs/evidence/journey-store/gate-6-viewer-video.png`: the test pattern occupies the
+top-left corner at exactly the requested size, while the STORY / VIDEO / CLOSE chips (Corona
+objects that *do* honour their coordinates) sit correctly in the strip below the plate. The same
+call placed a plate-sized rect (480×336) the same way. The log line carries the request:
+
+```
+[journey] viewer video id=2026-01-01 rect=320x180 at 260,120
+```
+
+`media.newVideo` — the documented fallback — is **not available** in this build: the call is caught
+and the viewer falls back to `native.newVideo` (`[journey] viewer video via native (media refused)`).
+
+**Consequence.** The video surface plays, toggles and survives rotation, but it is drawn in the
+window's top-left corner rather than in the plate. The HTML surface is unaffected
+(`native.newWebView` honours its centre, §12). Two things to try on a device, where the real
+`AVPlayer` layer backs the object: re-measure, and if it still fails, composite the movie into a
+`layer_video` slot instead of creating it directly — the page's own slot is the one path that has
+ever landed where it was told, and it passes the authored `layerProps/4` numbers rather than a
+computed rect.
+
+**Two smaller measurements from the same gate.**
+
+* `pageAction:gotoPage(name, effect)` throws `attempt to compare number with nil` — `delay` is a
+  required argument and `duration` is multiplied by 1000. Call it as
+  `gotoPage(name, "slideLeft", 0, 0.3)`.
+* The Simulator delivers **no** synthetic clicks to Corona objects: `System Events click at` and
+  `cliclick` both reach the window and neither fires a `tap` (an NSAlert sheet does respond, which
+  is what made the S-0.4 purchase clickable). Gate evidence that needs a page transition or a
+  viewer step is therefore driven by the development-only switches
+  `env.journeyAutoNav` / `env.journeyAutoArchive`, which log every step
+  (`[journey] archive-ui auto: …`) so a screenshot can be matched to a line. They are commented out
+  in `main.lua` and must never ship set.

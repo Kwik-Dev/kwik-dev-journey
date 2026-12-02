@@ -10,7 +10,7 @@
 
 local M = {}
 
-local SPIKE_MODE = "download"
+local SPIKE_MODE = "off"
 
 local TAG = "[spike]"
 local AppSupport = system.ApplicationSupportDirectory
@@ -49,6 +49,7 @@ local function newWeb(x, y, w, h, tag)
 end
 
 function M:didShow(UI)
+  if SPIKE_MODE == "off" then return end
   log("mode=%s didShow content=%.0fx%.0f actual=%.0fx%.0f", SPIKE_MODE,
     display.contentWidth, display.contentHeight,
     display.actualContentWidth, display.actualContentHeight)
