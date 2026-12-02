@@ -120,10 +120,13 @@ function M.authoredRects(book, page)
       local cx = props.x * 0.25 + ox
       local cy = props.y * 0.25 + oy
       if slot.centre then cx, cy = cx + props.width * 0.5, cy + props.height * 0.5 end
-      out[slot.key] = { x = cx - props.width * 0.5, y = cy - props.height * 0.5,
-        w = props.width, h = props.height, cx = cx, cy = cy,
-        labelY = slot.key == "video" and (cy - props.height * 0.5 - 12)
-          or (cy + props.height * 0.5 + 20) }
+      local x, y = cx - props.width * 0.5, cy - props.height * 0.5
+      local label = y - 12                       -- both captions sit above their slot, on one line
+      local chip = slot.key == "video"
+        and { x = x + 33, y = y + props.height + 16 }     -- bottom-left, under the movie
+        or { x = x + props.width - 33, y = label - 8 }    -- right end of its caption line
+      out[slot.key] = { x = x, y = y, w = props.width, h = props.height, cx = cx, cy = cy,
+        labelY = label, chip = chip }
     end
   end
   return out

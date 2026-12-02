@@ -103,10 +103,13 @@ local function buildHeadline()
   local entry = catalog.find(index, src.id)
   local rects = layers.currentRects(require("env").book, currentPage)
 
+  local side = rects.layout == "side"
   local title = entry and entry.title or "Journey"
+  -- side by side the captions share the top line, so title and sentence stack above them instead of
+  -- spreading to the bottom
   local headline = display.newText{ parent = group, text = title, x = cw * 0.5,
-    y = rects.video.labelY - 34, width = cw - 48, font = native.systemFontBold, fontSize = 16,
-    align = "center" }
+    y = side and (rects.video.labelY - 50) or (rects.video.labelY - 34),
+    width = cw - 48, font = native.systemFontBold, fontSize = 16, align = "center" }
   headline:setFillColor(0.12, 0.13, 0.15)
 
   local description = entry and entry.description or nil
@@ -114,8 +117,8 @@ local function buildHeadline()
     -- under the report in both layouts: the landscape slot is shorter, so its label sits closer and
     -- the sentence still clears the strip (262.5 + 20 + 16 = 298, strip top 333 at 812x375)
     local body = display.newText{ parent = group, text = description, x = cw * 0.5,
-      y = rects.web.labelY + 16, width = cw - 56, font = native.systemFont, fontSize = 10,
-      align = "center" }
+      y = side and (rects.video.labelY - 32) or (rects.web.labelY + 16),
+      width = cw - 56, font = native.systemFont, fontSize = 10, align = "center" }
     body.anchorY = 0
     body:setFillColor(0.42, 0.45, 0.50)
   end

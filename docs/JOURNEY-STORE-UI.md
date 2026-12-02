@@ -161,9 +161,14 @@ The page owns the layout; the store adds the chip row, one line of text, and the
 * **Portrait: two rows.** Centred on the page's 480×320 design band — movie `261×147` (16:9, so it is
   letterbox-free), report `351×147`, 20 pt apart. In a 375×812 content that is `187,322` and
   `187,489`; the numbers are derived, never typed (§2).
-* **Landscape: two columns.** Stacking in 375 pt of height gives each slot ~147 pt and leaves the
-  report 780 pt wide — five to one, which is a strip, not a page. Side by side the movie keeps 16:9 on
-  the left and the report takes the rest (at 812×375: `12..335` and `351..800`, both 182 tall).
+* **Landscape: two columns, captions on one line.** Stacking in 375 pt of height gives each slot
+  ~147 pt and leaves the report 780 pt wide — five to one, which is a strip, not a page. Side by side
+  the movie keeps 16:9 on the left and the report takes the rest (authored `267×150` each at design
+  `394,640` and `992,340`, i.e. `12..279` and `414..681` in an 812×375 content). Both captions sit on
+  the same line above their slot, the title and the sentence stack above that line, and the movie's
+  FULL chip moves to the **bottom-left, under the movie** — at the right end of its caption it landed
+  in the middle of the page, over the sentence. The report's chip stays at the right end of its own
+  caption.
 * **Landscape is its own page, not a re-layout.** Rotation cannot be fixed in place: once the stage
   transform changes, the native views and the Corona chrome disagree about where the content area is,
   and the logged rects stay exact while the surfaces draw away from their captions. Rebuilding the

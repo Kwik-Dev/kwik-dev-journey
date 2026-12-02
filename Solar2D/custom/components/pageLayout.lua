@@ -131,13 +131,18 @@ function M:didShow(UI)
   -- reason: a chip 12 px under a slot lands on the next slot's caption once the slots are 147 tall.
   layoutSlots(UI)
   local okRects, rects = pcall(function()
-    return require("custom.journey.layers").slotRects()
+    local layers = require("custom.journey.layers")
+    return layers.currentRects(env.book, UI.page or env.page)
   end)
   if okRects and rects then
     for key, rect in pairs(rects) do
       local chip = fullscreen.chip(key .. "_placeholder")
       if chip then
-        chip.x, chip.y = rect.x + rect.w - 33, rect.labelY - 8
+        -- the authored landscape page names its chip position (the movie's sits bottom-left);
+        -- everything else puts it at the right end of the caption line
+        local spot = rect.chip
+        chip.x, chip.y = spot and spot.x or (rect.x + rect.w - 33),
+          spot and spot.y or (rect.labelY - 8)
       end
     end
   end
