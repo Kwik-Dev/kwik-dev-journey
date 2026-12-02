@@ -118,7 +118,7 @@ function M:didShow(UI)
     for key, rect in pairs(rects) do
       local chip = fullscreen.chip(key .. "_placeholder")
       if chip then
-        chip.x, chip.y = rect.x + rect.w - 33, rect.y - 18
+        chip.x, chip.y = rect.x + rect.w - 33, rect.labelY - 8
       end
     end
   end

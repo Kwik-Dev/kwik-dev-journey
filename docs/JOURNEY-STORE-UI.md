@@ -163,7 +163,11 @@ The page owns the layout; the store adds the chip row, one line of text, and the
   `187,489`; the numbers are derived, never typed (§2).
 * **Each slot is captioned**, in the store's chrome, outside the native rect where a Corona object can
   be seen: a glyph (play = movie, page = report) and `VIDEO · 34.0 MB · 1:27` / `WEB · journey.html ·
-  886 KB`. Without it the two native views are indistinguishable — they can show the *same* content,
+  886 KB`. The movie is labelled **above** itself and the report **below** itself: a native view is
+  drawn above every Corona object, so a caption inside a slot rect is not overlapping, it is
+  invisible — and the 20 pt between the slots is not enough for a 14 pt caption and a 26 pt chip.
+  `layers.slotRects()` carries the line each one sits on (`labelY`), so the caption and the chip
+  cannot drift apart. Without it the two native views are indistinguishable — they can show the *same* content,
   because a journey's MP4 is a recording of its own report.
 * The FULL chip is an **icon button** (`▶ FULL` / `▤ FULL`), placed on its own caption line at the
   slot's right edge. Placing it 12 pt under a slot (the plugin's default) put it on the *next* slot's

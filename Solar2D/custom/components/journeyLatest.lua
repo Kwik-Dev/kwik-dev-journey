@@ -68,11 +68,13 @@ local function buildSlotLabels()
   local tint = { 0.16, 0.19, 0.24 }
 
   local function row(kind, rect, text)
-    local label = display.newText{ parent = group, text = text, x = rect.x + 26, y = rect.y - 12,
+    -- rect.labelY comes from layers.slotRects() so the caption and the FULL chip share a line that
+    -- is outside the native rect (a native view hides anything under it)
+    local label = display.newText{ parent = group, text = text, x = rect.x + 26, y = rect.labelY,
       font = native.systemFontBold, fontSize = 10 }
     label.anchorX, label.anchorY = 0, 1
     label:setFillColor(0.30, 0.33, 0.38)
-    glyph(group, kind, rect.x + 10, rect.y - 20, 14, tint)
+    glyph(group, kind, rect.x + 10, rect.labelY - 8, 14, tint)
   end
 
   local mp4 = (record and record.entry and record.entry.files and record.entry.files.mp4) or {}

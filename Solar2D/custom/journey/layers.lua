@@ -70,10 +70,16 @@ function M.slotRects()
   local total = sh * 2 + gap
   local top = artTop + math.max(0, (320 - total) * 0.5)
   local vw = math.floor(sh * 16 / 9)      -- the movie keeps its shape, so it is letterbox-free
+  -- A native view is drawn above every Corona object, so a caption or chip that falls inside a slot
+  -- rect is invisible — it is not "overlapping", it is gone. Each slot therefore names the line its
+  -- caption and chip sit on, outside its own rect: the movie is labelled above itself, the report
+  -- below itself, because the 20 pt between them is not enough for a 14 px caption and a 26 px chip.
+  local webTop = top + sh + gap
   return {
-    video = { x = (w - vw) * 0.5, y = top, w = vw, h = sh, cx = w * 0.5, cy = top + sh * 0.5 },
-    web   = { x = (w - sw) * 0.5, y = top + sh + gap, w = sw, h = sh,
-              cx = w * 0.5, cy = top + sh + gap + sh * 0.5 },
+    video = { x = (w - vw) * 0.5, y = top, w = vw, h = sh, cx = w * 0.5, cy = top + sh * 0.5,
+              labelY = top - 12 },
+    web   = { x = (w - sw) * 0.5, y = webTop, w = sw, h = sh, cx = w * 0.5, cy = webTop + sh * 0.5,
+              labelY = webTop + sh + 26 },
   }
 end
 
