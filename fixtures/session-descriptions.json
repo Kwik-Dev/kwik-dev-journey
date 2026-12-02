@@ -1,0 +1,5 @@
+{
+  "_comment": "Short copy for the latest page, keyed by the recorded session's file stem in the source directory. Written into the imported folder as description.txt by Scripts/journey_import_sessions.py, because fixtures/sessions/ is gitignored and this file is not.",
+  "journey-cloud-sandbox-beta": "The stage environment end to end: a RunPod render, the Cloudflare worker, the beta gate - and what is still open.",
+  "journey-cloud-sandbox": "From a render on this Mac to a deployed worker: what it took to serve one real page from the cloud, and what broke on the way."
+}

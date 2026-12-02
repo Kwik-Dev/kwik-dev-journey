@@ -90,6 +90,34 @@ local function buildSlotLabels()
   row("web", rects.web, string.format("WEB · journey.html · %s", format.bytes(html.bytes or 0)))
 end
 
+--- The title and the one-sentence description, from the catalog entry — the same fields the archive
+--- row reads. They fill the space above the movie and below the report, which the slots left empty.
+local function buildHeadline()
+  local journey = require("custom.journey")
+  local layers = require("custom.journey.layers")
+  local catalog = require("custom.journey.catalog")
+  local cw = display.actualContentWidth or display.contentWidth
+  local index = journey.index()
+  local src = layers.source(index)
+  local entry = catalog.find(index, src.id)
+  local rects = layers.slotRects()
+
+  local title = entry and entry.title or "Journey"
+  local headline = display.newText{ parent = group, text = title, x = cw * 0.5,
+    y = rects.video.labelY - 34, width = cw - 48, font = native.systemFontBold, fontSize = 16,
+    align = "center" }
+  headline:setFillColor(0.12, 0.13, 0.15)
+
+  local description = entry and entry.description or nil
+  if description and description ~= "" then
+    local body = display.newText{ parent = group, text = description, x = cw * 0.5,
+      y = rects.web.labelY + 22, width = cw - 56, font = native.systemFont, fontSize = 11,
+      align = "center" }
+    body.anchorY = 0
+    body:setFillColor(0.42, 0.45, 0.50)
+  end
+end
+
 local function build(UI)
   local journey = require("custom.journey")
   local layers = require("custom.journey.layers")
@@ -111,6 +139,7 @@ local function build(UI)
     gotoPage("archive", "slideLeft")
   end)
 
+  buildHeadline()
   buildSlotLabels()
 
   -- the bound source, in one line, so a support screenshot says what is on screen

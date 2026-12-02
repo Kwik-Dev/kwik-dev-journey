@@ -93,11 +93,27 @@ def human(n: int) -> str:
     return f"{n / (1024 * 1024):.1f} MB"
 
 
-def import_one(row: dict, into: Path) -> Path:
+def descriptions(source: Path) -> dict[str, str]:
+    """Authored copy for the latest page, keyed by the session's file stem.
+
+    It lives in the repository (fixtures/session-descriptions.json) rather than only in the imported
+    folder, because the imported folder is gitignored — a re-import must not lose the words.
+    """
+    import json as _json
+    sidecar = REPO / "fixtures" / "session-descriptions.json"
+    if not sidecar.exists():
+        return {}
+    raw = _json.loads(sidecar.read_text())
+    return {key: value for key, value in raw.items() if not key.startswith("_")}
+
+
+def import_one(row: dict, into: Path, copy: str = "") -> Path:
     target = into / row["id"]
     target.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(row["html"], target / HTML_NAME)
     shutil.copyfile(row["mp4"], target / MP4_NAME)
+    if copy:
+        (target / "description.txt").write_text(copy.strip() + "\n", encoding="utf-8")
     return target
 
 
@@ -174,9 +190,13 @@ def main(argv: list[str] | None = None) -> int:
               f"\n         --publish packages them into {options.out} (latest {latest})")
         return 0
 
+    copy = descriptions(options.source)
     if options.do_import:
         for row in rows:
-            folder = import_one(row, options.into)
+            text = copy.get(row["mp4"].stem, "")
+            if not text:
+                print(f"warning: no description for {row['mp4'].stem}", file=sys.stderr)
+            folder = import_one(row, options.into, text)
             print(f"imported {folder.relative_to(REPO)}")
     else:
         print("--publish needs the folders on disk: add --import", file=sys.stderr)

@@ -124,6 +124,7 @@ class Meta:
     date: str
     title: str
     subtitle: str
+    description: str
     publishedAt: str
     language: str
     durationSec: int | None
@@ -181,6 +182,7 @@ class Meta:
             date=date,
             title=title.strip(),
             subtitle=str(raw.get("subtitle") or ""),
+            description=str(raw.get("description") or ""),
             publishedAt=published_at,
             language=language,
             durationSec=duration,
@@ -196,6 +198,7 @@ class Meta:
             "date": self.date,
             "title": self.title,
             "subtitle": self.subtitle,
+            "description": self.description,
             "publishedAt": self.publishedAt,
             "language": self.language,
             "free": self.free,
@@ -215,6 +218,7 @@ class Entry:
     date: str
     title: str
     subtitle: str
+    description: str
     publishedAt: str
     durationSec: int | None
     free: bool
@@ -261,6 +265,7 @@ class Entry:
             date=date,
             title=title.strip(),
             subtitle=str(raw.get("subtitle") or ""),
+            description=str(raw.get("description") or ""),
             publishedAt=str(raw.get("publishedAt") or ""),
             durationSec=raw.get("durationSec"),
             free=bool(raw.get("free", False)),
@@ -273,6 +278,7 @@ class Entry:
             "date": self.date,
             "title": self.title,
             "subtitle": self.subtitle,
+            "description": self.description,
             "publishedAt": self.publishedAt,
             "free": self.free,
             "files": {role: ref.to_json() for role, ref in self.files.items()},
@@ -518,6 +524,13 @@ def package(src: Path, out: Path, options: argparse.Namespace) -> dict[str, Any]
     elif mp4_src.exists() and make_thumb(mp4_src, thumb_target):
         files["thumb"] = FileRole(bytes=thumb_target.stat().st_size, sha256=sha256_file(thumb_target))
 
+    # description: --description wins, then a `description.txt` beside the sources (so a repo can
+    # carry the copy without a long command line), then empty — the field is optional everywhere and
+    # the app hides the block when it is missing.
+    description = getattr(options, "description", None)
+    if description is None:
+        sidecar = src / "description.txt"
+        description = sidecar.read_text(encoding="utf-8").strip() if sidecar.exists() else ""
     duration = options.duration or media.get("durationSec")
     meta = Meta(
         schemaVersion=SCHEMA_VERSION,
@@ -525,6 +538,7 @@ def package(src: Path, out: Path, options: argparse.Namespace) -> dict[str, Any]
         date=date,
         title=title,
         subtitle=options.subtitle or "",
+        description=description,
         publishedAt=options.published_at or utc_now(),
         language=options.language or "en",
         durationSec=duration,
@@ -554,7 +568,7 @@ def package(src: Path, out: Path, options: argparse.Namespace) -> dict[str, Any]
 
     catalog.journeys = [row for row in catalog.journeys if row.id != jid]
     catalog.journeys.append(
-        Entry(id=jid, date=date, title=title, subtitle=meta.subtitle,
+        Entry(id=jid, date=date, title=title, subtitle=meta.subtitle, description=meta.description,
               publishedAt=meta.publishedAt, durationSec=duration, free=meta.free,
               files=entry_files)
     )
@@ -692,6 +706,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--date", help="YYYY-MM-DD (default: the id's date part)")
     parser.add_argument("--title", help="defaults to the HTML <title>")
     parser.add_argument("--subtitle", default="")
+    parser.add_argument("--description", help="one or two sentences for the latest page "
+                        "(default: description.txt beside the source, else empty)")
     parser.add_argument("--published-at", help="ISO-8601 UTC (default: now)")
     parser.add_argument("--language", default="en")
     parser.add_argument("--duration", type=int, help="seconds (default: probed from the mp4)")

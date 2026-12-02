@@ -189,6 +189,7 @@ images, sprites or audio of its own — it is one HTML and one MP4.
   "date": "2026-12-01",
   "title": "The first page stops being a promise",
   "subtitle": "Cloud sandbox, week 1",
+  "description": "From a render on this Mac to a deployed worker: what it took to serve one real page from the cloud.",
   "publishedAt": "2026-12-01T07:41:00Z",
   "language": "en",
   "durationSec": 93,
@@ -204,7 +205,9 @@ images, sprites or audio of its own — it is one HTML and one MP4.
 
 `id` is the folder name (`R-8`) and the key everything uses; it equals `date` unless a collision
 forced `<date>-2` (`R-11`). `title` defaults to the HTML `<title>` if the publisher is not given
-one. `free` defaults to `false`; the entry the catalog marks `latest` is free by definition
+one. `description` is one or two sentences for the buyer, shown under the title on the latest page;
+it is optional, the publisher takes `--description` or a `description.txt` beside the sources, and
+the app hides the block when it is empty — an empty string and an absent field mean the same thing. `free` defaults to `false`; the entry the catalog marks `latest` is free by definition
 (`US-1`). `html` is the only mandatory role besides `meta`; `mp4` and `thumb` may be absent
 (`R-9`), and a `meta.json` copied to disk is *evidence*, not authority — see the precedence rule
 below.

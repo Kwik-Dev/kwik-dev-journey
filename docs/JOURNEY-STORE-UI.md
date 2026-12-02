@@ -161,6 +161,10 @@ The page owns the layout; the store adds the chip row, one line of text, and the
 * The two slots are centred on the page's 480×320 design band: movie `261×147` (16:9, so it is
   letterbox-free), report `351×147`, 20 pt apart. In a 375×812 content that is `187,322` and
   `187,489`; the numbers are derived, never typed (§2).
+* **The page has a headline**: the catalog entry's `title` (16 pt bold, centred) above the movie, and
+  its `description` (11 pt, centred, wrapped, muted) below the report — the two blocks fill the space
+  the slots left empty and are the same fields the archive row reads. Both come from `catalog.json`,
+  so they update on sync without a rebuild; a journey with no description simply has no block.
 * **Each slot is captioned**, in the store's chrome, outside the native rect where a Corona object can
   be seen: a glyph (play = movie, page = report) and `VIDEO · 34.0 MB · 1:27` / `WEB · journey.html ·
   886 KB`. The movie is labelled **above** itself and the report **below** itself: a native view is
