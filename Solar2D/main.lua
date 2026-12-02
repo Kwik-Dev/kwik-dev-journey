@@ -8,8 +8,10 @@ env.restore = false
 -- env.mode = "development"
 -- Scripted gate runs only (see journeyLatest.lua / journeyArchive.lua). Uncomment one pair to drive
 -- a page transition or a viewer step for a screenshot; never set in a build.
-env.journeyAutoNav = "archive"
-env.journeyAutoArchive = "viewer"
+-- These three are commented out at rest: a plain `kwik run .` must boot to `latest` and sit
+-- still, or every manual look at the app is a scripted gate run (KNOWN-ISSUES §19).
+-- env.journeyAutoNav = "archive"
+-- env.journeyAutoArchive = "viewerback"
 -- env.journeyAutoDeleteId = "2026-02-01"
 -- env.journeyAutoViewerToggle = false
 env.mode = "production"      -- device-skin runs: no editor chrome (see KNOWN-ISSUES §20c)

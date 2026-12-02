@@ -4,6 +4,10 @@
 -- SPIKE_MODE picks what one run proves:
 --   "fixture" -> S-0.1a only: the 1.6 MB baseline page + red banner, full page area
 --   "jsvideo" -> S-0.1b (JS under file://) + S-0.2 (native video) side by side
+--   "videoplace" -> issue #2: does the page's own `video` layer land where it is told, and does a
+--                    native.newVideo created in the same frame land somewhere else? Three surfaces
+--                    at known coords (page slot, web control, native video control).
+--   "webvideo"  -> issue #2 candidate: the same MP4 inside a native WebView <video>, at the plate.
 --
 -- The page area in this skin is content x 240..720, y 133..503 (measured from a screenshot:
 -- the Simulator window is 960x590 of content with the page plate centred in it).
@@ -19,6 +23,7 @@ local AppSupport = system.ApplicationSupportDirectory
 local PX, PY, PW, PH = 240, 133, 480, 370
 
 local web_fixture, web_js, video
+local videos = {}
 
 local function log(fmt, ...)
   print(TAG, string.format(fmt, ...))
@@ -163,6 +168,119 @@ function M:didShow(UI)
     return
   end
 
+  -- ---------------------------------------- issue #2: video placement, measured in one frame
+  if SPIKE_MODE == "videoplace" or SPIKE_MODE == "webvideo" then
+    if UI.page ~= "latest" then
+      log("%s page=%s — waits for the latest page", SPIKE_MODE, tostring(UI.page))
+      return
+    end
+    timer.performWithDelay(2500, function()
+      log("%s content=%.0fx%.0f actual=%.0fx%.0f screenOrigin=%.0f,%.0f scale=%.3f", SPIKE_MODE,
+        display.contentWidth, display.contentHeight,
+        display.actualContentWidth or -1, display.actualContentHeight or -1,
+        display.screenOriginX or 0, display.screenOriginY or 0, display.contentScaleX or 1)
+
+      local pageVideo = require("App.journey.components.latest.layers.video_placeholder_video").obj
+      if pageVideo then
+        log("page layer video obj x=%s y=%s w=%s h=%s currentTime=%s",
+          tostring(pageVideo.x), tostring(pageVideo.y), tostring(pageVideo.width),
+          tostring(pageVideo.height), tostring(pageVideo.currentTime))
+        local ok, b = pcall(function() return pageVideo.contentBounds end)
+        if ok and b then
+          log("page layer video contentBounds xMin=%.0f yMin=%.0f xMax=%.0f yMax=%.0f",
+            b.xMin, b.yMin, b.xMax, b.yMax)
+        else
+          log("page layer video contentBounds unavailable (%s)", tostring(b))
+        end
+      else
+        log("page layer video: no obj — the class created nothing")
+      end
+
+      if SPIKE_MODE == "webvideo" then
+        -- candidate: the plate, with the movie inside a WebView that is known to honour geometry
+        if pageVideo then pcall(function() pageVideo.isVisible = false end) end
+        local j = require("custom.journey.ui")
+        local px, py, pw, ph = j.plate()
+        local wv = newWeb(px + pw * 0.5, py + ph * 0.5, pw, ph, "webvideo")
+        log("webvideo webview at centre %.0f,%.0f size %.0fx%.0f", px + pw * 0.5,
+          py + ph * 0.5, pw, ph)
+        local ok, err = pcall(function() wv:request("spikes/video_web.html", AppSupport) end)
+        log("webvideo request ok=%s err=%s", tostring(ok), tostring(err))
+        web_js = wv
+        return
+      end
+
+      -- Three native videos, same build, same frame, three insertions. The page's own layer (above)
+      -- is created by layer_video, which calls sceneGroup:insert(obj); the viewer's is created loose
+      -- and lands at the window origin (§19). This tells us which of those two facts is load-bearing.
+      if pageVideo then pcall(function() pageVideo.isVisible = false end) end
+      local rects = {
+        { "loose",       10, 10, 100, 60, "none" },
+        { "afterResize", 120, 10, 100, 60, "resize" },
+        { "afterTranslate", 230, 10, 100, 60, "translate" },
+      }
+      local made = {}
+      for i = 1, #rects do
+        local r = rects[i]
+        local v = native.newVideo(r[2], r[3], r[4], r[5])
+        pcall(function() v:load("journeys/2026-01-01/journey.mp4", AppSupport) end)
+        pcall(function() v:play() end)
+        if r[6] == "resize" then
+          local ok, err = pcall(function() v:resize(r[4], r[5]) end)
+          log("afterResize resize(%d,%d) ok=%s err=%s", r[4], r[5], tostring(ok), tostring(err))
+        elseif r[6] == "translate" then
+          local ok, err = pcall(function() v:translate(r[2], r[3]) end)
+          log("afterTranslate translate(%d,%d) ok=%s err=%s", r[2], r[3], tostring(ok), tostring(err))
+        end
+        made[i] = v
+        local ok, b = pcall(function() return v.contentBounds end)
+        log("variant=%s asked %d,%d %dx%d readback x=%s y=%s w=%s h=%s bounds=%s", r[1],
+          r[2], r[3], r[4], r[5], tostring(v.x), tostring(v.y), tostring(v.width),
+          tostring(v.height), ok and b and string.format("%.0f,%.0f..%.0f,%.0f", b.xMin, b.yMin,
+            b.xMax, b.yMax) or tostring(b))
+      end
+      videos = made
+    end)
+    return
+  end
+
+  -- ---------------------------------------- hiding a native view: move, isVisible, assignment
+  if SPIKE_MODE == "hide" then
+    if UI.page ~= "latest" then log("hide: page=%s waits for latest", tostring(UI.page)) return end
+    timer.performWithDelay(2000, function()
+      local pageVideo = require("App.journey.components.latest.layers.video_placeholder_video").obj
+      if pageVideo then pcall(function() pageVideo.isVisible = false end) end
+      local W = display.actualContentWidth or display.contentWidth
+      local H = display.actualContentHeight or display.contentHeight
+      local v = native.newVideo(W * 0.5, H * 0.35, 300, 169)
+      pcall(function() v:load("journeys/2026-01-01/journey.mp4", AppSupport) end)
+      pcall(function() v:play() end)
+      videos = { v }
+      log("hide t=0 created at %.0f,%.0f 300x169 (readback x=%s y=%s)", W * 0.5, H * 0.35,
+        tostring(v.x), tostring(v.y))
+
+      timer.performWithDelay(2000, function()
+        local ok, err = pcall(function() v:translate(0, 600) end)
+        log("hide t=2 translate(0,600) ok=%s err=%s readback x=%s y=%s", tostring(ok),
+          tostring(err), tostring(v.x), tostring(v.y))
+      end)
+      timer.performWithDelay(4000, function()
+        pcall(function() v:translate(0, -600) end)
+        log("hide t=4 translate(0,-600) back, readback x=%s y=%s", tostring(v.x), tostring(v.y))
+        v.isVisible = false
+        log("hide t=4 isVisible=false")
+      end)
+      timer.performWithDelay(6000, function()
+        v.isVisible = true
+        log("hide t=6 isVisible=true")
+        local ok, err = pcall(function() v.x = 60 v.y = 60 end)
+        log("hide t=6 direct x=60 y=60 ok=%s err=%s readback x=%s y=%s", tostring(ok),
+          tostring(err), tostring(v.x), tostring(v.y))
+      end)
+    end)
+    return
+  end
+
   if SPIKE_MODE == "download" then
     local journey = require("custom.journey")
     timer.performWithDelay(2500, function()
@@ -203,6 +321,11 @@ function M:didShow(UI)
       log("S-0.3 web.obj=%s video.obj=%s video.currentTime=%s video.totalTime=%s",
         tostring(web.obj ~= nil), tostring(video.obj ~= nil),
         tostring(video.obj and video.obj.currentTime), tostring(video.obj and video.obj.totalTime))
+      local v = video.obj
+      if v then
+        log("S-0.3 video geometry x=%s y=%s w=%s h=%s visible=%s", tostring(v.x), tostring(v.y),
+          tostring(v.width), tostring(v.height), tostring(v.isVisible))
+      end
     end)
     return
   end
@@ -256,6 +379,8 @@ function M:destroy()
   if web_fixture then web_fixture:removeSelf() web_fixture = nil end
   if web_js then web_js:removeSelf() web_js = nil end
   if video then video:removeSelf() video = nil end
+  for i = 1, #videos do pcall(function() videos[i]:removeSelf() end) end
+  videos = {}
 end
 
 return M

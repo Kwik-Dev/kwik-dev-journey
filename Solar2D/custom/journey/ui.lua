@@ -16,18 +16,49 @@ M.STRIP = 34
 --- clipped. `actualContent*` is the area the app actually owns on whatever skin is selected, and
 --- the bottom `M.STRIP` stays free because a native view covering it would eat the taps
 --- (KNOWN-ISSUES §5).
+--- One place that knows the content area, so every region derives from the same numbers.
+function M.content()
+  local w = display.actualContentWidth or display.contentWidth
+  local h = display.actualContentHeight or display.contentHeight
+  return display.screenOriginX or 0, display.screenOriginY or 0, w, h
+end
+
+function M.margin()
+  local _, _, w = M.content()
+  return math.max(8, math.floor(w * 0.02))
+end
+
 function M.plate()
-  local width = display.actualContentWidth or display.contentWidth
-  local height = display.actualContentHeight or display.contentHeight
-  local originX = display.screenOriginX or 0
-  local originY = display.screenOriginY or 0
-  local margin = math.max(8, math.floor(width * 0.02))
+  local originX, originY, width, height = M.content()
+  local margin = M.margin()
   local x = originX + margin
   local y = originY + margin
   local w = width - margin * 2
   local h = height - margin * 2 - M.STRIP
   return x, y, w, h
 end
+
+--- The control band: the bottom `STRIP`, inset by the same margin as the plate, so its top edge is
+--- the plate's bottom edge and the two regions never overlap or leave a gap (UI reference §2).
+function M.strip()
+  local originX, originY, width, height = M.content()
+  local margin = M.margin()
+  return originX + margin, originY + height - margin - M.STRIP, width - margin * 2, M.STRIP
+end
+
+--- Every chip on every screen sits on this line, so the row never appears to move.
+function M.stripCentreY()
+  local _, y, _, h = M.strip()
+  return y + h * 0.5
+end
+
+--- The viewer's rect: full-bleed content, strip excluded. A movie is content, not a card.
+function M.surface()
+  local originX, originY, width, height = M.content()
+  return originX, originY, width, height - M.margin() - M.STRIP
+end
+
+M.BACKDROP = { 0.02, 0.03, 0.04 }
 
 function M.viewport()
   return display.actualContentWidth or display.contentWidth,

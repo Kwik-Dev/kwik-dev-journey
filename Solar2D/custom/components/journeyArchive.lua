@@ -271,7 +271,7 @@ local function renderFooter()
   local text = format.count(#rows, "journey") .. " · " .. format.bytes(bytes) .. " on device"
   if not journey().entitled() then text = text .. " · locked" end
   local label = display.newText{ parent = state.group, text = text, x = x + w * 0.5,
-    y = y + h - ui.STRIP * 0.5 + 2, font = native.systemFont, fontSize = 10 }
+    y = ui.stripCentreY(), font = native.systemFont, fontSize = 10 }
   label:setFillColor(0.45, 0.45, 0.48)
 end
 
@@ -289,7 +289,7 @@ function M.refresh()
   renderRows()
   renderFooter()
   local x, y, w, h = ui.plate()
-  local latest = ui.chip{ x = x + w - 52, y = y + h - ui.STRIP * 0.5 + 2, width = 92,
+  local latest = ui.chip{ x = x + w - 46, y = ui.stripCentreY(), width = 92,
     label = "LATEST", fill = { 0.12, 0.12, 0.14, 0.92 },
     onTap = function() gotoPage("latest", "slideRight") end }
   state.group:insert(latest)
@@ -355,6 +355,25 @@ local function build(UI)
       log("auto: viewer orientation")
       require("custom.journey.viewer").onOrientation()
     end)
+  elseif step == "viewerback" then
+    -- measurement only: the viewer is still open, then the page changes under it
+    local id = rawget(env, "journeyAutoViewerId") or "2026-01-01"
+    timer.performWithDelay(1500, function()
+      log("auto: viewer.open %s", id)
+      require("custom.journey.viewer").open(id, "html")
+    end)
+    timer.performWithDelay(3500, function()
+      log("auto: viewer.show video")
+      require("custom.journey.viewer").show("video")
+    end)
+    timer.performWithDelay(6000, function()
+      log("auto: viewer.show html (toggle back, must unpark the web view)")
+      require("custom.journey.viewer").show("html")
+    end)
+    timer.performWithDelay(11000, function()
+      log("auto: goto latest with the viewer still open")
+      gotoPage("latest", "slideRight")
+    end)
   elseif step == "download" then
     local id = rawget(env, "journeyAutoDownloadId") or "2026-02-01"
     timer.performWithDelay(1200, function()
@@ -406,6 +425,9 @@ end
 
 function M:didHide()
   closeModal()
+  -- a native view is outside the scene graph and survives a page transition (UI ref §4.0), so
+  -- leaving this page with the viewer open would leave the movie over the next page
+  require("custom.journey.viewer").close()
   if state.unsubscribe then state.unsubscribe() state.unsubscribe = nil end
   if state.group then state.group:removeSelf() state.group = nil end
 end

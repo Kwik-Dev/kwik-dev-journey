@@ -40,10 +40,10 @@ local function build(UI)
   group = display.newGroup()
 
   -- the way into the archive: inside the plate, above the strip the native views do not cover
-  local archive = ui.chip{ x = x + 52, y = y + h - ui.STRIP * 0.5 + 2, width = 92,
+  local archive = ui.chip{ x = x + 46, y = ui.stripCentreY(), width = 92,
     label = "ARCHIVE", fill = { 0.12, 0.12, 0.14, 0.92 },
     onTap = function()
-      log("ARCHIVE tapped at %.0f,%.0f", x + 52, y + h - ui.STRIP * 0.5 + 2)
+      log("ARCHIVE tapped at %.0f,%.0f", x + 46, ui.stripCentreY())
       gotoPage("archive", "slideLeft")
     end }
   group:insert(archive)
@@ -56,7 +56,7 @@ local function build(UI)
   local src = layers.source(journey.index())
   local label = display.newText{ parent = group,
     text = (src.kind == "downloaded") and ("DOWNLOADED · " .. tostring(src.id)) or "EMBEDDED",
-    x = x + w - 12, y = y + h - ui.STRIP * 0.5 + 2, font = native.systemFont, fontSize = 10 }
+    x = x + w - 12, y = ui.stripCentreY(), font = native.systemFont, fontSize = 10 }
   label.anchorX = 1
   label:setFillColor(0.42, 0.42, 0.45)
 
@@ -103,6 +103,7 @@ end
 
 function M:didHide()
   state_visible = false
+  require("custom.journey.viewer").close()   -- UI ref §4.0: no surface outlives its page
   if group then group:removeSelf() group = nil end
 end
 
