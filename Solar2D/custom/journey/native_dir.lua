@@ -38,6 +38,35 @@ local function wrap(pathMod, dirKey)
     props.systemDir, props[dirKey] = savedSystemDir, savedDir
     if not okCall then error(err, 0) end
   end
+
+  -- Issue #3 — a Kwik page that is hidden and shown again does not re-run its layers' `create`
+  -- (measured: create, create, show, show, hide, hide, show, show — the scene is reused, only the
+  -- show/hide phases fire). `layer_video.didHide` nils the object it made, and `layer_video.create`
+  -- had removed the authored placeholder when it first built the movie, so on the way back there is
+  -- neither a movie nor a slot to put one in: the latest page came back blank.
+  --
+  -- Rebuild both, in that order, from the layer's own `didShow` — early enough that any component
+  -- which arms a tap or measures the layer afterwards (pageLayout does) sees the real object.
+  local didShow = class.didShow
+  class.didShow = function(self, UI)
+    local p = self.properties or {}
+    if p.baseDir and self.obj == nil and UI and UI.sceneGroup then
+      local target = p.target
+      if target and UI.sceneGroup[target] == nil and UI.book and UI.page then
+        local okLayout, layout = pcall(require, "App." .. tostring(UI.book) .. ".components."
+          .. tostring(UI.page) .. ".layers." .. target)
+        if okLayout and type(layout) == "table" and type(layout.create) == "function" then
+          local ok, err = pcall(function() layout:create(UI) end)
+          print(string.format("[journey] layers recreated the %s slot ok=%s%s", tostring(target),
+            tostring(ok), ok and "" or (" err=" .. tostring(err))))
+        end
+      end
+      local ok, err = pcall(function() self:create(UI) end)
+      print(string.format("[journey] layers recreated %s on show ok=%s%s", tostring(target),
+        tostring(ok), ok and "" or (" err=" .. tostring(err))))
+    end
+    if didShow then return didShow(self, UI) end
+  end
 end
 
 function M.install()
