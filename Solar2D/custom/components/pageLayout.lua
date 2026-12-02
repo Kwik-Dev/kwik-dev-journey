@@ -71,10 +71,27 @@ local function layoutSlots(UI)
     local x, y, w, h = slotRect(name)
     local obj = sceneGroup[name]
     if obj and (rect or x) then
-      obj.x, obj.y = rect and rect.cx or x, rect and rect.cy or y
-      if rect then obj.width, obj.height = rect.w, rect.h end
-      print(string.format("[pageLayout] slot %s -> %.1f,%.1f (asked %.1f,%.1f) content %.0fx%.0f",
-        name, obj.x or -1, obj.y or -1, rect and rect.cx or x or -1, rect and rect.cy or y or -1,
+      -- Native views ignore the scene group's transform (they are drawn above the whole scene in
+      -- window coordinates), so after a rotation — where the group is re-centred and scaled — a
+      -- rect expressed in content coordinates lands somewhere else than the Corona caption drawn
+      -- beside it. Ask the group where our point actually ends up on screen, and scale the size by
+      -- the group's scale, so the view and its caption cannot disagree.
+      local nx, ny = rect and rect.cx or x, rect and rect.cy or y
+      local sx, sy = 1, 1
+      if sceneGroup and sceneGroup.localToContent then
+        local ok, tx, ty = pcall(function() return sceneGroup:localToContent(nx, ny) end)
+        if ok and tx then nx, ny = tx, ty end
+        sx, sy = sceneGroup.xScale or 1, sceneGroup.yScale or 1
+        if sx == 0 then sx = 1 end
+        if sy == 0 then sy = 1 end
+      end
+      obj.x, obj.y = nx, ny
+      if rect then obj.width, obj.height = rect.w * sx, rect.h * sy end
+      print(string.format(
+        "[pageLayout] slot %s -> %.1f,%.1f %.0fx%.0f (asked %.1f,%.1f %.0fx%.0f) content %.0fx%.0f",
+        name, obj.x or -1, obj.y or -1, obj.width or -1, obj.height or -1,
+        rect and rect.cx or x or -1, rect and rect.cy or y or -1,
+        rect and rect.w or w or -1, rect and rect.h or h or -1,
         display.actualContentWidth or -1, display.actualContentHeight or -1))
     end
   end

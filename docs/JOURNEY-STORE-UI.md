@@ -158,9 +158,18 @@ The page owns the layout; the store adds the chip row, one line of text, and the
   `layers.slotLayout()` writes them onto the authored `layerProps`, because a native view cannot be
   resized after create (§1) — the authored `215×121` was about a third of the plate each and nothing
   on screen said which one was the movie.
-* The two slots are centred on the page's 480×320 design band: movie `261×147` (16:9, so it is
+* **Portrait: two rows.** Centred on the page's 480×320 design band — movie `261×147` (16:9, so it is
   letterbox-free), report `351×147`, 20 pt apart. In a 375×812 content that is `187,322` and
   `187,489`; the numbers are derived, never typed (§2).
+* **Landscape: two columns.** Stacking in 375 pt of height gives each slot ~147 pt and leaves the
+  report 780 pt wide — five to one, which is a strip, not a page. Side by side the movie keeps 16:9 on
+  the left and the report takes the rest (at 812×375: `12..335` and `351..800`, both 182 tall).
+* **Landscape is not a supported layout for this page yet.** The book is authored portrait
+  (`config.lua` content 320×480, `pageLayout` says "an upside-down device is not a layout this book
+  has"), and after a rotation the native views and the Corona chrome disagree about where the content
+  area is: the logged rects are exact and still the movie draws away from its caption. The column
+  branch is correct and unused until the page itself is portrait-locked or re-authored; do not read a
+  landscape screenshot of `latest` as a verdict on it.
 * **The page has a headline**: the catalog entry's `title` (16 pt bold, centred) above the movie, and
   its `description` (11 pt, centred, wrapped, muted) below the report — the two blocks fill the space
   the slots left empty and are the same fields the archive row reads. Both come from `catalog.json`,

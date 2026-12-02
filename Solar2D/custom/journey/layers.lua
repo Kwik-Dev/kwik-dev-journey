@@ -63,23 +63,40 @@ end
 
 function M.slotRects()
   local w, h = contentMetrics()
+  local margin, gap = 12, 16
+
+  -- Landscape: side by side. Stacking a 16:9 movie and a report in 375 pt of height gives each of them
+  -- ~147 pt and the report ends up 780 pt wide — five to one, which is not a page, it is a strip.
+  -- Side by side, the movie keeps its shape on the left and the report takes the rest.
+  if w > h * 1.05 then
+    local total = w - margin * 2 - gap
+    local sh = math.min(math.floor(total * 0.42 * 9 / 16), h - 2 * margin - 60)
+    local vw = math.floor(sh * 16 / 9)
+    local sw = total - vw
+    local top = math.max(margin + 34, (h - sh) * 0.5)
+    return {
+      layout = "side",
+      video = { x = margin, y = top, w = vw, h = sh, cx = margin + vw * 0.5, cy = top + sh * 0.5,
+                labelY = top - 12 },
+      web = { x = margin + vw + gap, y = top, w = sw, h = sh,
+              cx = margin + vw + gap + sw * 0.5, cy = top + sh * 0.5, labelY = top + sh + 26 },
+    }
+  end
+
+  -- Portrait: stacked inside the page's 480x320 design band.
   local sw = w - 24                       -- the widest a slot may be
   local sh = math.min(math.floor(sw * 0.42), 147)
-  local gap = 20
-  local artTop = (h - 320) * 0.5          -- the page's design band (480x320) centred in the content
+  local artTop = (h - 320) * 0.5
   local total = sh * 2 + gap
   local top = artTop + math.max(0, (320 - total) * 0.5)
-  local vw = math.floor(sh * 16 / 9)      -- the movie keeps its shape, so it is letterbox-free
-  -- A native view is drawn above every Corona object, so a caption or chip that falls inside a slot
-  -- rect is invisible — it is not "overlapping", it is gone. Each slot therefore names the line its
-  -- caption and chip sit on, outside its own rect: the movie is labelled above itself, the report
-  -- below itself, because the 20 pt between them is not enough for a 14 px caption and a 26 px chip.
+  local vw = math.floor(sh * 16 / 9)
   local webTop = top + sh + gap
   return {
+    layout = "stack",
     video = { x = (w - vw) * 0.5, y = top, w = vw, h = sh, cx = w * 0.5, cy = top + sh * 0.5,
               labelY = top - 12 },
-    web   = { x = (w - sw) * 0.5, y = webTop, w = sw, h = sh, cx = w * 0.5, cy = webTop + sh * 0.5,
-              labelY = webTop + sh + 26 },
+    web = { x = (w - sw) * 0.5, y = webTop, w = sw, h = sh, cx = w * 0.5, cy = webTop + sh * 0.5,
+            labelY = webTop + sh + 26 },
   }
 end
 

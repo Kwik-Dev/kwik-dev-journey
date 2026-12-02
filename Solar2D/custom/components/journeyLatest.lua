@@ -110,10 +110,13 @@ local function buildHeadline()
 
   local description = entry and entry.description or nil
   if description and description ~= "" then
+    -- side by side there is no room under the report (the strip is 20 pt below it), so the sentence
+    -- goes under the title instead
+    local side = rects.layout == "side"
     local body = display.newText{ parent = group, text = description, x = cw * 0.5,
-      y = rects.web.labelY + 22, width = cw - 56, font = native.systemFont, fontSize = 11,
-      align = "center" }
-    body.anchorY = 0
+      y = side and (rects.video.labelY - 20) or (rects.web.labelY + 22),
+      width = cw - 56, font = native.systemFont, fontSize = 11, align = "center" }
+    body.anchorY = side and 1 or 0
     body:setFillColor(0.42, 0.45, 0.50)
   end
 end
