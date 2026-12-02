@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""The dev stand-in for the Worker: same paths, same headers, no Cloudflare account.
+
+    $ Scripts/journey_dev_server.py                 # serves out/v1 on http://127.0.0.1:8088/v1
+    $ Scripts/journey_dev_server.py --port 8088 --root out/v1
+
+`python3 -m http.server` is not enough: the client asks for `/v1/catalog` (no extension), sends
+`If-None-Match` and expects a 304, and resumes a killed `mp4` with `Range: bytes=N-` + `If-Range`
+expecting a 206 (design §11.2, T-3.7). Those are the three behaviours this adds.
+
+What it deliberately does **not** do (design §11.4, R-50): it never checks a media token. The dev
+env sets `mediaToken = false` for exactly that reason, and a token nobody validates is worse than
+no token at all — phase 7's Worker is where that check lives.
+"""
+
+from __future__ import annotations
+
+import argparse
+import email.utils
+import hashlib
+import json
+import os
+import re
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+RANGE_RE = re.compile(r"^bytes=(?P<start>\d*)-(?P<end>\d*)$")
+CONTENT_TYPES = {
+    ".json": "application/json",
+    ".html": "text/html; charset=utf-8",
+    ".mp4": "video/mp4",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+}
+
+ROOT = Path("out/v1")
+
+
+def etag_for(path: Path) -> str:
+    """Strong ETag over the bytes: the client compares it with `--checksum`-stable values."""
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()[:32]
+    return f'"{digest}"'
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "journey-dev/1"
+
+    def do_HEAD(self):  # noqa: N802 (http.server naming)
+        self.respond(body=False)
+
+    def do_GET(self):  # noqa: N802
+        self.respond(body=True)
+
+    # ------------------------------------------------------------------ routing
+
+    def target(self) -> Path | None:
+        path = self.path.split("?", 1)[0]
+        if path in ("/v1/catalog", "/v1/catalog.json"):
+            path = "/v1/catalog.json"
+        if not path.startswith("/v1/"):
+            return None
+        relative = path[len("/v1/"):]
+        if not relative or ".." in Path(relative).parts:
+            return None
+        candidate = (ROOT / relative).resolve()
+        try:
+            candidate.relative_to(ROOT.resolve())
+        except ValueError:
+            return None
+        return candidate
+
+    # ------------------------------------------------------------------ response
+
+    def respond(self, body: bool) -> None:
+        target = self.target()
+        if target is None:
+            return self.fail(404, "not found")
+        if target.is_dir():
+            return self.fail(404, "not found")
+        if not target.exists():
+            return self.fail(404, f"no such object: {self.path}")
+
+        size = target.stat().st_size
+        etag = etag_for(target) if size < (64 << 20) else f'"{size}-{int(target.stat().st_mtime)}"'
+        mime = CONTENT_TYPES.get(target.suffix.lower(), "application/octet-stream")
+        last_modified = email.utils.formatdate(target.stat().st_mtime, usegmt=True)
+
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Last-Modified", last_modified)
+            self.end_headers()
+            return
+
+        start, end, partial = 0, size - 1, False
+        header = self.headers.get("Range")
+        if header:
+            match = RANGE_RE.match(header.strip())
+            if match:
+                if_range = self.headers.get("If-Range")
+                if if_range and if_range not in (etag, last_modified):
+                    pass  # the object changed: a 200 with the whole body is the correct answer
+                else:
+                    start = int(match["start"] or 0)
+                    end = int(match["end"]) if match["end"] else size - 1
+                    if start >= size or end < start:
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{size}")
+                        self.end_headers()
+                        return
+                    end = min(end, size - 1)
+                    partial = True
+
+        length = end - start + 1
+        self.send_response(206 if partial else 200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(length))
+        self.send_header("ETag", etag)
+        self.send_header("Last-Modified", last_modified)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-cache")
+        if partial:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+
+        if not body:
+            return
+        with target.open("rb") as handle:
+            handle.seek(start)
+            remaining = length
+            while remaining:
+                chunk = handle.read(min(1 << 16, remaining))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
+
+    def fail(self, code: int, message: str) -> None:
+        payload = json.dumps({"error": message, "status": code}).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(payload)
+
+    def log_message(self, fmt: str, *args) -> None:  # keep the access log one line per request
+        sys.stderr.write("[dev] %s %s\n" % (self.address_string(), fmt % args))
+
+
+def main(argv: list[str] | None = None) -> int:
+    global ROOT
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--root", type=Path, default=Path("out/v1"), help="tree to serve (default out/v1)")
+    parser.add_argument("--port", type=int, default=8088)
+    parser.add_argument("--host", default="127.0.0.1")
+    options = parser.parse_args(argv)
+
+    ROOT = options.root.resolve()
+    if not (ROOT / "catalog.json").exists():
+        print(f"warning: {ROOT}/catalog.json does not exist — run Scripts/journey_publish.py --src … first",
+              file=sys.stderr)
+    server = ThreadingHTTPServer((options.host, options.port), Handler)
+    print(f"[dev] http://{options.host}:{options.port}/v1/catalog  (root {ROOT}, no token check)",
+          file=sys.stderr)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

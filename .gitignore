@@ -3,6 +3,9 @@ Solar2D/backup/
 *.bak
 Solar2D/models
 .env
+# the publisher's dev tree (catalog + media), rebuilt by Scripts/journey_publish.py
+out/
+
 # wrangler local secrets and any copied rclone config (see JOURNEY-STORE-DESIGN.md §12.1)
 .dev.vars
 rclone.conf

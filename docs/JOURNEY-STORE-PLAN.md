@@ -32,7 +32,7 @@ Working setup:
 cd ~/workspace/kwik/kwik-dev-journey
 
 # dev backend (same URL shape as production)
-mkdir -p out/v1 && python3 -m http.server -d out 8088
+mkdir -p out/v1 && Scripts/journey_dev_server.py   # /v1/catalog, 304, 206 — see phase 1
 
 # fixture content: a tiny self-contained html + a 2 s clip
 mkdir -p fixtures/journeys/2026-01-01

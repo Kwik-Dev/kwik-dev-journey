@@ -24,7 +24,7 @@ Companion to [`JOURNEY-STORE-DESIGN.md`](JOURNEY-STORE-DESIGN.md) §12 (publishi
 | app target | `env.target = "dev"` (default when `env.mode == "development"`) | `env.target = "stage"` | `env.target = "prod"` (default when `env.mode == "production"`) |
 | API base | `http://127.0.0.1:8088/v1` | `https://journeys.stage.kwiksher.com/v1` | `https://journeys.kwiksher.com/v1` |
 | host | loopback | custom domain → Worker (`AD-16`) | custom domain → Worker (`AD-16`); `*.workers.dev` only as the `OQ-9` fallback |
-| backend | `python3 -m http.server -d out 8088` — a directory, no Worker | Worker env `stage` | Worker default env |
+| backend | `Scripts/journey_dev_server.py` — a directory, no Worker (it answers `/v1/catalog`, `If-None-Match` → 304 and `Range` → 206; a plain `http.server` answers none of those) | Worker env `stage` | Worker default env |
 | R2 | none | `journey-media-stage` | `journey-media` |
 | media token | **off** (`mediaToken = false`) | on | on |
 | Polar | sandbox, products optional | sandbox | live `api.polar.sh` |
@@ -102,7 +102,7 @@ mkdir -p out/v1 && cp -R catalog.json out/v1/catalog
 mkdir -p out/v1/journeys && cp -R out/2026-12-01 out/v1/journeys/
 
 # 2. serve it — this is the "REST API" for dev
-python3 -m http.server -d out 8088
+Scripts/journey_dev_server.py            # http://127.0.0.1:8088/v1/catalog
 #    → http://127.0.0.1:8088/v1/catalog
 #    → http://127.0.0.1:8088/v1/journeys/2026-12-01/journey.mp4
 

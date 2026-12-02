@@ -76,7 +76,7 @@ Do not start with the UI. In this order:
 1. **`T-2.1` + `T-2.2`** — `paths.lua` + `index_json.lua`. Pure Lua, no Simulator needed, unit-testable
    headless (`N-10`). Ship them with tests before any `display.*` code exists.
 2. **`T-1.1`–`T-1.3`** — `Scripts/journey_publish.py` against the fixture. This gives the app a real
-   server (`python3 -m http.server -d out 8088`) before it has UI.
+   server (`Scripts/journey_dev_server.py`) before it has UI.
 3. **`T-2.6` + `T-2.8`** — façade, `boot()` wiring, env targets. After this, every later step is a
    module behind a working boot line and a `[journey]` log.
 
