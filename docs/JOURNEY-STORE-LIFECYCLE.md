@@ -2,8 +2,8 @@
 
 **What this is.** One trip through the product: a journey is packaged and uploaded, the app learns about
 it, downloads it as the latest, plays it, closes it, and — when a newer journey is published — the
-previous one becomes an archive row. Three diagrams, then a table saying which document owns each
-step's rules.
+previous one becomes an archive row. Four diagrams — publish, device, conversation, role over time — then a table saying which
+document owns each step's rules.
 
 **What this is not.** The per-file download state machine. That is
 [`JOURNEY-STORE-DESIGN.md`](JOURNEY-STORE-DESIGN.md) §10.1 and
@@ -11,56 +11,70 @@ step's rules.
 doc-parity tested against the picture. This document shows where that machine sits in the larger
 trip; if the two ever disagree about a download transition, diagram 5 wins.
 
-Pictures: `docs/img/journey-store-lifecycle-{a,b,c}.png` (rendered from the blocks below with
-`npx -y @mermaid-js/mermaid-cli`).
+Pictures: `docs/img/journey-store-lifecycle-{a,b,c,d}.png`, rendered from the blocks below with
+
+```bash
+npx -y @mermaid-js/mermaid-cli -i <block>.mmd -o docs/img/journey-store-lifecycle-<x>.png -b white -s 2
+```
+
+The blocks are the source; the PNGs are a fallback for renderers that do not draw Mermaid. Two
+settings are load-bearing for legibility and are in each block: `wrappingWidth: 520` (Mermaid's
+default 200 makes a narrow column of tall nodes) and `fontSize: 20px`. Do not go back to a
+left-to-right layout for A and B — at this node count it produces a strip 3600 px wide and 400 px
+tall, which is unreadable once a viewer fits it to the column.
+
+GitHub renders these blocks itself, so a reader there never sees the PNG.
 
 ---
 
-## A. The whole trip, three lanes
+## A. Publish and upload — author machine to server
 
-![the whole trip: publisher, server, device](img/journey-store-lifecycle-a.png)
+![publish and upload](img/journey-store-lifecycle-a.png)
 
 ```mermaid
-flowchart LR
-    subgraph PUB["Publisher — author machine"]
-        direction TB
-        P1["journey.html<br/>journey.mp4<br/>thumb.jpg"] --> P2["journey_publish.py --src<br/>probe mp4 · sha256 · meta.json"]
-        P2 --> P3["out/v1/<br/>journeys/&lt;id&gt;/*<br/>catalog.json"]
-        P3 --> P4{"--upload<br/>(phase 7)"}
-    end
-
-    subgraph SRV["Server"]
-        direction TB
-        S1["private bucket — no public URL<br/>R-50: media fails closed"] --> S2["Worker<br/>/v1/catalog · media + token"]
-    end
-
-    subgraph DEV["Device — Simulator"]
-        direction TB
-        D1["boot → sync()<br/>conditional GET, ETag"] --> D2["catalog merged into index.json<br/>every entry = available"]
-        D2 --> D3["latest page binds a file<br/>layers.bind() — R-20"]
-        D2 --> D4["download(id)<br/>§10.1 ledger"]
-        D4 -->|"rename + index write"| D5["complete<br/>journeys/&lt;id&gt;/"]
-        D5 --> D3
-        D3 --> D6["viewer.open(id)<br/>STORY ↔ VIDEO"]
-        D6 -->|"CLOSE chip · or leaving the page"| D7["surface destroyed<br/>page chrome back"]
-        D5 --> D8["archive row<br/>OPEN / UPDATE"]
-    end
-
-    P4 -->|"upload"| S1
-    S2 -->|"GET catalog"| D1
-    D4 -->|"GET media + token"| S2
-    D2 -.->|"locked: paywall"| D8
+%%{init: {"flowchart": {"wrappingWidth": 520}, "themeVariables": {"fontSize": "20px"}}}%%
+flowchart TB
+    P1["journey.html · journey.mp4 · thumb.jpg"] --> P2["journey_publish.py --src<br/>probe the mp4 · sha256 · write meta.json"]
+    P2 --> P3["out/v1/<br/>journeys/[id]/ · catalog.json<br/>latest + bytes + sha256 per file"]
+    P3 --> P4{"--upload (phase 7)"}
+    P4 -->|"upload"| S1["private bucket<br/>no public URL — R-50"]
+    S1 --> S2["Worker<br/>/v1/catalog public · media needs a token"]
 ```
 
-Read it left to right: the publisher produces a tree, the server keeps it private, and the device has
-exactly two ways in — the catalog (public, cached with an ETag) and the media (token, fails closed).
-Everything the app shows afterwards is one of its own records, not a network call.
+The publisher writes a self-contained tree: one folder per journey with `meta.json`,
+`journey.html`, `journey.mp4`, plus a `catalog.json` that names the `latest` and carries each file's
+size and digest. The server is two different trust levels: the catalog is public and cacheable, the
+media is private and fails closed without a token (R-50).
 
-## B. The same trip as a conversation
+## B. The device — sync, download, bind, view, archive
 
-![the same trip as a sequence](img/journey-store-lifecycle-b.png)
+![device: sync, download, bind, view, archive](img/journey-store-lifecycle-b.png)
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 520}, "themeVariables": {"fontSize": "20px"}}}%%
+flowchart TB
+    D1["boot → sync()<br/>conditional GET, ETag"] --> D2["catalog merged into index.json<br/>every listed entry = available"]
+    D2 -->|"entitled / free"| D3["download(id)<br/>§10.1 ledger: queued → downloading → verifying"]
+    D2 -->|"not entitled"| D4["paywall<br/>one purchase unlocks all"]
+    D4 --> D3
+    D3 -->|"rename + index write"| D5["complete<br/>journeys/[id]/"]
+    D5 --> D6["latest page binds the file<br/>layers.bind() — R-20"]
+    D6 --> D7["viewer.open(id)<br/>STORY ↔ VIDEO, park not destroy"]
+    D7 -->|"CLOSE chip, or leaving the page"| D8["surface destroyed<br/>page chrome back"]
+    D2 -.- D9["archive grid row<br/>DOWNLOAD / OPEN / UPDATE"]
+    D5 -.- D9
+```
+
+Two ways in (catalog, media) and one record store behind everything the app shows. The dashed edges
+are the archive's point of view: a row exists as soon as the catalog lists the journey, and it becomes
+`OPEN` only once the record is `complete`.
+
+## C. The same trip as a conversation
+
+![the same trip as a sequence](img/journey-store-lifecycle-c.png)
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "20px"}}}%%
 sequenceDiagram
     autonumber
     participant Pub as Publisher
@@ -71,7 +85,7 @@ sequenceDiagram
     participant Arc as archive grid
 
     Pub->>Srv: journey_publish.py --src … --upload
-    Note over Srv: journeys/<id>/{meta,html,mp4}<br/>catalog.json {latest, journeys[]}
+    Note over Srv: journeys/[id]/{meta,html,mp4}<br/>catalog.json {latest, journeys[]}
 
     App->>Srv: GET /v1/catalog (If-None-Match)
     Srv-->>App: 200 catalog, or 304 not modified
@@ -84,7 +98,7 @@ sequenceDiagram
     App->>App: stage → verify → rename → index write
     Note over App: record = complete
 
-    Page->>App: layers.source() → downloaded <id>
+    Page->>App: layers.source() → downloaded [id]
     Page->>Page: the page's own video/web slot, file repointed
     App->>View: viewer.open(id, "html")
     View->>View: backdrop + surface at the surface centre
@@ -99,21 +113,22 @@ sequenceDiagram
     Page->>Page: NEW JOURNEY READY → download → rebind
 ```
 
-## C. What a single journey is, over time
+## D. What a single journey is, over time
 
-![a journey's role over time](img/journey-store-lifecycle-c.png)
+![a journey's role over time](img/journey-store-lifecycle-d.png)
 
 The state machine in diagram 5 tracks **files**. This one tracks **the journey's role in the UI**,
-which is the thing that changes when a newer one is published.
+which is what actually changes when a newer one is published.
 
 ```mermaid
+%%{init: {"themeVariables": {"fontSize": "20px"}}}%%
 stateDiagram-v2
-    direction LR
+    direction TB
     [*] --> Advertised: appears in catalog.json
 
     Advertised --> Locked: not entitled
-    Locked --> Downloading: paywall → purchase → download
     Advertised --> Downloading: entitled (or free)
+    Locked --> Downloading: paywall → purchase → download
 
     Downloading --> Complete: §10.1 ledger reaches complete
     Downloading --> Failed: give up (RETRY stays available)
@@ -141,7 +156,9 @@ Two things to read off it:
   the bundle's baseline, which is why the latest page is never blank — the failure we did hit was a
   *missing native surface* (`KNOWN-ISSUES` §22), not a missing file.
 
-## D. Who owns each step
+---
+
+## E. Who owns each step
 
 | step | owner | rules live in |
 |---|---|---|
@@ -156,7 +173,7 @@ Two things to read off it:
 | the viewer surface, and what is behind it | `viewer.lua` | `JOURNEY-STORE-UI.md` §4.0/§4.3/§4.4, `KNOWN-ISSUES` §19 |
 | grid rows, states, paywall, delete | `journeyArchive.lua` | DESIGN §7, `JOURNEY-STORE-UI.md` §4.2 |
 
-## E. Failure paths this trip actually has
+## F. Failure paths this trip actually has
 
 * **No token** → 403 (R-50), the row returns to `failed`, `RETRY` is offered; nothing is written over
   a good file (`network.download` returns the error body as a string).
