@@ -421,49 +421,46 @@ run, where the platform API is the real `NSURLSession` and not this Simulator sh
    nobody ever sent the next event (`bb.__again`). The thumbnail is now fire-and-forget — it is
    artwork, not part of the journey (R-60) — so the tree never waits on it at all.
 
-## 19. `native.newVideo` keeps its SIZE and throws away its POSITION — `open`
+## 19. `native.newVideo` is CENTRE-addressed; the viewer was passing a rect corner — `closed`
 
-**Symptom.** The viewer created a video at `(260, 120, 320, 180)`; the clip drew 320×180 at the
-window's **top-left** instead.
+**Symptom (as first recorded).** The viewer created a video at `(260, 120, 320, 180)`; the clip drew
+at the window's top-left instead. `media.newVideo` was unavailable, `resize` did nothing, and the
+conclusion written here was "position, size-after-create and translation are all ignored".
 
-**Evidence.** `docs/evidence/journey-store/gate-6-viewer-video.png`: the test pattern occupies the
-top-left corner at exactly the requested size, while the STORY / VIDEO / CLOSE chips (Corona
-objects that *do* honour their coordinates) sit correctly in the strip below the plate. The same
-call placed a plate-sized rect (480×336) the same way. The log line carries the request:
+**That conclusion was wrong, and this section is the correction (2026-12-02, Simulator 3.0.0 build
+2026.3736, iPhone 6 skin).** Four measurements, one run each:
 
-```
-[journey] viewer video id=2026-01-01 rect=320x180 at 260,120
-```
+| call | measured |
+| --- | --- |
+| `native.newVideo(10, 10, 100, 60)` | drew from `(-40, -20)` — the view's CENTRE went to `(10, 10)` |
+| same, then `v:translate(0, 600)` | moved to y 833; still visible in the window's bottom bezel |
+| same, then `v.x = 60 v.y = 60` | honoured — drew from `(-90, -24.5)` |
+| `v:resize(w, h)` | **`resize` is nil** on the object; the pcall silently no-ops |
+| `v.isVisible = false` | honoured (this is what hides the latest page's own movie) |
 
-`media.newVideo` — the documented fallback — is **not available** in this build: the call is caught
-and the viewer falls back to `native.newVideo` (`[journey] viewer video via native (media refused)`).
+So: create-time position IS honoured, post-create `x`/`y` and `translate` ARE honoured,
+`isVisible` IS honoured, `resize` does not exist, and **native views are not clipped to the content
+area** — they draw across the whole Simulator window, over the skin.
 
-**Three escape hatches, all measured dead.** After creating the view at `(0,0,375,210)` the viewer
-also called `video:resize(375,210)` and `video:translate(x,y)` — the frame did not move and did not
-grow (`docs/evidence/journey-store/gate-6-device-portrait.png`, and the same call chain in the log).
-So position, size-after-create and translation are all ignored; only the create-time *size* is
-sometimes honoured, and not consistently.
+**What actually happened.** `native.newVideo` anchors on its centre. The viewer passed the plate's
+top-left corner, so the movie's centre landed on that corner and half of it fell outside the content
+area — over the bezel in a device skin. The latest page never had the bug because its `video` layer
+passes `targetObj:localToContent(0, 0)`, and an `anchorX/Y = 0.5` placeholder's local origin *is* its
+centre: two centre conventions cancelling. Issue #2 was a coordinate convention, not a platform fault.
 
-**Consequence.** The video surface plays, toggles and survives rotation, but it is drawn in the
-window's top-left corner rather than in the plate. The HTML surface is unaffected
-(`native.newWebView` honours its centre, §12). Two things to try on a device, where the real
-`AVPlayer` layer backs the object: re-measure, and if it still fails, composite the movie into a
-`layer_video` slot instead of creating it directly — the page's own slot is the one path that has
-ever landed where it was told, and it passes the authored `layerProps/4` numbers rather than a
-computed rect.
+**Two more things the same run proved.**
 
-**Two smaller measurements from the same gate.**
+* A native view does not follow the scene graph, so it survives a page transition. With the viewer
+  open, `gotoPage("latest")` left the movie over the new page and two chip rows in one strip. Every
+  page component now calls `viewer.close()` from `didHide`; `close()` is idempotent.
+* Because geometry writes are honoured, a surface can be PARKED instead of destroyed: `viewer.lua`
+  moves the inactive surface to `-8 * contentWidth, -8 * contentHeight`, keeps the web view's DOM and
+  the movie's playback position, and un-parks it on toggle. The park point must clear the **window**,
+  not the content rect (parking at content y 833 left the clip visible in the bezel). Destroy is kept
+  for rotation — the rect must change and there is no resize.
 
-* `pageAction:gotoPage(name, effect)` throws `attempt to compare number with nil` — `delay` is a
-  required argument and `duration` is multiplied by 1000. Call it as
-  `gotoPage(name, "slideLeft", 0, 0.3)`.
-* The Simulator delivers **no** synthetic clicks to Corona objects: `System Events click at` and
-  `cliclick` both reach the window and neither fires a `tap` (an NSAlert sheet does respond, which
-  is what made the S-0.4 purchase clickable). Gate evidence that needs a page transition or a
-  viewer step is therefore driven by the development-only switches
-  `env.journeyAutoNav` / `env.journeyAutoArchive`, which log every step
-  (`[journey] archive-ui auto: …`) so a screenshot can be matched to a line. They are commented out
-  in `main.lua` and must never ship set.
+**The layout itself is specced in `docs/JOURNEY-STORE-UI.md`** (§1 the centre rule, §4.0 the viewer
+owns the screen), with the pictures in `docs/img/journey-store-ui-*.png`.
 
 ## 20. Four things the device-skin run and the thumbnail path exposed — `worked around`
 

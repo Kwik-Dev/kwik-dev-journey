@@ -846,6 +846,11 @@ geometry sidesteps all three.
 
 ### 8.2 Surface
 
+> **Rect and anchoring: see [`JOURNEY-STORE-UI.md`](JOURNEY-STORE-UI.md) §1–§3.** It is normative and
+> this snippet is not: `native.newVideo`/`native.newWebView` are addressed by their **centre**, so
+> `stageRectMinusStrip()` here has to become `ui.surface()` plus a centre conversion. Passing the
+> rect's corner is exactly what produced issue #2.
+
 ```lua
 function M.open(UI, entry, kind)
   M.close()                                   -- enforce a single surface

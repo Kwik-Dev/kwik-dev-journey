@@ -3,6 +3,7 @@
 Status: draft v0.1 — 2026-12-01
 Requirements: [`JOURNEY-STORE-REQUIREMENTS.md`](JOURNEY-STORE-REQUIREMENTS.md)
 Design: [`JOURNEY-STORE-DESIGN.md`](JOURNEY-STORE-DESIGN.md)
+UI layout (normative for phases 4–6): [`JOURNEY-STORE-UI.md`](JOURNEY-STORE-UI.md) · [pictures](JOURNEY-STORE-UI.html)
 Diagrams: [`JOURNEY-STORE-DIAGRAMS.md`](JOURNEY-STORE-DIAGRAMS.md)
 
 Phases are ordered by dependency, not by size. **A phase is done when its gate passes**, on the
