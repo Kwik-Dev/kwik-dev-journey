@@ -8,9 +8,11 @@
 `If-None-Match` and expects a 304, and resumes a killed `mp4` with `Range: bytes=N-` + `If-Range`
 expecting a 206 (design §11.2, T-3.7). Those are the three behaviours this adds.
 
-What it deliberately does **not** do (design §11.4, R-50): it never checks a media token. The dev
-env sets `mediaToken = false` for exactly that reason, and a token nobody validates is worse than
-no token at all — phase 7's Worker is where that check lives.
+Token checks: off by default, on with `--require-token`. When on, every request under
+`/v1/journeys/` needs a `?t=` JWT minted by `Scripts/dev_token.py` and answered with **403**
+otherwise — the dev lane's rehearsal of R-50 (`catalog.json` and `thumbs/` stay public, design
+§11.4). The dev env sends a token (`mediaToken = true`), so a client that stops sending one fails
+here rather than silently in production.
 """
 
 from __future__ import annotations
@@ -197,8 +199,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"warning: {ROOT}/catalog.json does not exist — run Scripts/journey_publish.py --src … first",
               file=sys.stderr)
     server = ThreadingHTTPServer((options.host, options.port), Handler)
-    print(f"[dev] http://{options.host}:{options.port}/v1/catalog  (root {ROOT}, no token check)",
-          file=sys.stderr)
+    print(f"[dev] http://{options.host}:{options.port}/v1/catalog  (root {ROOT}, "
+          f"token {'required' if REQUIRE_TOKEN else 'not checked'})", file=sys.stderr)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -101,9 +101,14 @@ function M.rows(index, options)
   for _, entry in ipairs(M.journeys(index)) do
     local record = downloads[entry.id]
     local state
-    if queue[entry.id] then
+    -- a running transfer is `downloading` even though it is also the head of the queue; only a
+    -- *waiting* journey is `queued` (this ordering was reversed, which made the progress bar
+    -- unreachable and every live download show QUEUED)
+    if record and record.status == "downloading" then
+      state = "downloading"
+    elseif queue[entry.id] then
       state = "queued"
-    elseif record and record.status == "downloading" then
+    elseif record and record.status == "verifying" then
       state = "downloading"
     elseif record and record.status == "complete" then
       state = M.isStale(entry, record) and "stale" or "complete"

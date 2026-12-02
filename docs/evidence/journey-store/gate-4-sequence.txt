@@ -1,0 +1,11 @@
+[journey] latest source=downloaded id=2026-01-01 how=latest
+journeyLatest.lua:14	[journey] latest-ui built page=latest source=downloaded
+[journey] archive-ui auto: delete 2026-01-01
+[journey] archive-ui repaint rows=2 page=1
+[journey] delete id=2026-01-01 files=3
+[journey] archive-ui auto: delete 2026-01-01 ok=true
+[journey] archive-ui auto: back to latest
+[fullscreen] video_placeholder refuses tap
+pageLayout.lua:97	[pageLayout] fullscreen armed on 1 layer(s)
+journeyLatest.lua:14	[journey] latest-ui affordance for 2026-01-01 (bound nil)
+journeyLatest.lua:14	[journey] latest-ui built page=latest source=embedded

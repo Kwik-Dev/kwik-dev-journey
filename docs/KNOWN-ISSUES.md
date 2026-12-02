@@ -491,3 +491,18 @@ publish.
 Also measured while fixing 20c: with `env.mode = "production"` the editor chrome is gone
 (`editor = false`, guides off) and `env.target = "dev"` keeps the local backend, which is the
 combination every device-skin screenshot in `docs/evidence/journey-store/` now uses.
+
+## 21. Two ordering bugs that made correct features unreachable — `open`
+
+**21a. A live download could only ever say QUEUED.** `catalog.rows` checked the queue map before
+the record's own `downloading` status, and `downloader.queueMap()` included `self.current`. The
+running journey was therefore always "queued", so the `downloading` badge and the progress bar were
+dead code — the Gate 5 screenshot showed QUEUED where the plan wanted a percentage. Fixed on both
+sides: only *waiting* journeys are in the queue map, and `downloading`/`verifying` win over `queued`.
+`gate-5-downloading.png` now shows `100%` and a bar.
+
+**21b. Thumbnails were only fetched after a download.** `fetchThumb` was called from the download
+path alone, so a *locked* card had no artwork even though `thumbs/<id>.jpg` was published and the
+catalog listed it (T-2.4: "thumbs appear for locked entries too", R-54: they are shop-window
+content, not paid media). `journey.prefetchThumbs()` now runs at the end of every catalog sync, for
+every entry, before any download exists.

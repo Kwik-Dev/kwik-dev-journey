@@ -81,10 +81,11 @@ function M.enqueue(self, id, callback)
   return true
 end
 
+--- The queue is the *waiting* list. The running journey is represented by its record's
+--- `downloading` status, not by membership here — otherwise the grid can never show progress.
 function M.queueMap(self)
   local map = {}
   for _, item in ipairs(self.queue) do map[item.id] = true end
-  if self.current then map[self.current.id] = true end
   return map
 end
 

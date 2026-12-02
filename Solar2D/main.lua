@@ -5,15 +5,15 @@ env.lang   = ""
 --
 env.restore = false
 --
-env.mode = "development"
+-- env.mode = "development"
 -- Scripted gate runs only (see journeyLatest.lua / journeyArchive.lua). Uncomment one pair to drive
 -- a page transition or a viewer step for a screenshot; never set in a build.
--- env.journeyAutoNav = "archive"
--- env.journeyAutoArchive = "delete"   -- paywall | purchase | viewer | delete | download | nil
+env.journeyAutoNav = "archive"
+env.journeyAutoArchive = "viewer"
 -- env.journeyAutoDeleteId = "2026-02-01"
 -- env.journeyAutoViewerToggle = false
--- env.mode = "production"      -- device-skin runs: no editor chrome (see KNOWN-ISSUES §20c)
--- env.target = "dev"           -- …while keeping the local backend
+env.mode = "production"      -- device-skin runs: no editor chrome (see KNOWN-ISSUES §20c)
+env.target = "dev"           -- …while keeping the local backend
 -- env.mode = "debug" -- need kawik5-plugin src from kwiksher's repo
 
 --

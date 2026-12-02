@@ -228,12 +228,47 @@ function J.sync(callback)
     J._stores:setIndex(index, { entitled = J:entitled() })
     log("catalog=fetched journeys=%d latest=%s", #index.catalog.journeys,
       tostring(index.catalog.latest))
+    J.prefetchThumbs()
     if J._onCatalog then J._onCatalog(index.catalog) end
     if callback then callback(true, "fetched") end
   end)
 end
 
 function J.onCatalog(fn) J._onCatalog = fn end
+
+--- R-54: thumbnails are public shop-window content, so they are fetched for every entry the catalog
+--- lists — locked ones included — the moment the catalog is known. A card without artwork falls back
+--- to a date block, which is the *loss* case, not the normal one.
+function J.prefetchThumbs()
+  local index = J._index
+  if not index or not J._config then return end
+  local client = J._remote or remote.new{}
+  J._remote = client
+  local pending = {}
+  for _, entry in ipairs(index.catalog.journeys or {}) do
+    local thumb = entry.files and entry.files.thumb
+    if thumb and thumb.path then
+      pending[#pending + 1] = { id = entry.id, url = (J._config.apiBase or "") .. "/" .. thumb.path }
+    end
+  end
+  local function nextThumb(position)
+    local item = pending[position]
+    if not item then return end
+    client:fetchThumb({ id = item.id, url = item.url }, function(ok, info, note)
+      if ok and info then
+        index_json.setThumb(index, item.id, {
+          name = info.name, bytes = tonumber(info.bytes) or 0, fetchedAt = paths.stamp(),
+        })
+        index_json.save(index)
+        if J._stores then J._stores:setIndex(index, { entitled = J:entitled() }) end
+      else
+        log("thumb id=%s skipped note=%s", item.id, tostring(note))
+      end
+      nextThumb(position + 1)
+    end)
+  end
+  nextThumb(1)
+end
 
 -- ------------------------------------------------------------------ verbs the UI will use
 

@@ -38,6 +38,12 @@ end
 -- suite installs a no-op with the same shape.
 _G.setTimeout = _G.setTimeout or function(_, _, _) return 0 end
 
+-- the providers spec scripts its network with timers; headless, "later" is "now"
+_G.timer = _G.timer or {
+  performWithDelay = function(_, fn) if fn then fn() end return 0 end,
+  cancel = function() end,
+}
+
 local H = require("tests.harness")
 
 local specs = {
@@ -48,6 +54,7 @@ local specs = {
   "tests.stores_spec",
   "tests.fsm_spec",
   "tests.bt_spec",
+  "tests.providers_spec",
 }
 
 for _, name in ipairs(specs) do

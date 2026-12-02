@@ -363,6 +363,22 @@ local function build(UI)
         log("auto: download %s ok=%s note=%s", id, tostring(ok), tostring(note))
       end)
     end)
+  elseif step == "delete_all" then
+    timer.performWithDelay(1200, function()
+      local ids = {}
+      for id, record in pairs(journey().index().downloads or {}) do
+        if record.status == "complete" or record.status == "stale" then ids[#ids + 1] = id end
+      end
+      table.sort(ids)
+      for _, id in ipairs(ids) do
+        log("auto: delete %s", id)
+        journey().delete(id, function(ok) log("auto: delete %s ok=%s", id, tostring(ok)) end)
+      end
+    end)
+    timer.performWithDelay(4000, function()
+      log("auto: back to latest")
+      gotoPage("latest", "slideRight")
+    end)
   elseif step == "delete" then
     local id = rawget(env, "journeyAutoDeleteId") or "2026-01-01"
     timer.performWithDelay(1500, function()

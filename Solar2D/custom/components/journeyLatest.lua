@@ -29,6 +29,7 @@ end
 function M.gotoPage(name, effect) return gotoPage(name, effect) end
 
 local state_visible = false
+local nav_done = false
 
 local function build(UI)
   local journey = require("custom.journey")
@@ -78,7 +79,8 @@ local function build(UI)
   -- gate that needs a page transition asks for it here. `env.journeyAutoNav = "archive"` is a
   -- development-only switch and never set in a build.
   local env = require("env")
-  if rawget(env, "journeyAutoNav") == "archive" then
+  if rawget(env, "journeyAutoNav") == "archive" and not nav_done then
+    nav_done = true   -- one shot: the archive navigates back, and a loop makes the log unreadable
     timer.performWithDelay(6000, function()
       log("auto-nav latest -> archive")
       gotoPage("archive", "slideLeft")
