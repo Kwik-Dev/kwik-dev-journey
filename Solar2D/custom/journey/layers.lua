@@ -122,9 +122,12 @@ function M.authoredRects(book, page)
       if slot.centre then cx, cy = cx + props.width * 0.5, cy + props.height * 0.5 end
       local x, y = cx - props.width * 0.5, cy - props.height * 0.5
       local label = y - 12                       -- both captions sit above their slot, on one line
+      -- both chips live under their slot, at its outer corner: the movie's bottom-left, the report's
+      -- bottom-right. On the caption line they landed in the middle of the page, over the sentence.
+      local chipY = y + props.height + 16
       local chip = slot.key == "video"
-        and { x = x + 33, y = y + props.height + 16 }     -- bottom-left, under the movie
-        or { x = x + props.width - 33, y = label - 8 }    -- right end of its caption line
+        and { x = x + 33, y = chipY }
+        or { x = x + props.width - 33, y = chipY }
       out[slot.key] = { x = x, y = y, w = props.width, h = props.height, cx = cx, cy = cy,
         labelY = label, chip = chip }
     end

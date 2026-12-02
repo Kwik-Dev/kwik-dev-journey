@@ -165,10 +165,9 @@ The page owns the layout; the store adds the chip row, one line of text, and the
   ~147 pt and leaves the report 780 pt wide — five to one, which is a strip, not a page. Side by side
   the movie keeps 16:9 on the left and the report takes the rest (authored `267×150` each at design
   `394,640` and `992,340`, i.e. `12..279` and `414..681` in an 812×375 content). Both captions sit on
-  the same line above their slot, the title and the sentence stack above that line, and the movie's
-  FULL chip moves to the **bottom-left, under the movie** — at the right end of its caption it landed
-  in the middle of the page, over the sentence. The report's chip stays at the right end of its own
-  caption.
+  the same line above their slot, the title and the sentence stack above that line, and **both FULL
+  chips sit under their own slot at its outer corner** — the movie's bottom-left, the report's
+  bottom-right. On the caption line they landed in the middle of the page, over the sentence.
 * **Landscape is its own page, not a re-layout.** Rotation cannot be fixed in place: once the stage
   transform changes, the native views and the Corona chrome disagree about where the content area is,
   and the logged rects stay exact while the surfaces draw away from their captions. Rebuilding the
