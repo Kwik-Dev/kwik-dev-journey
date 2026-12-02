@@ -28,6 +28,8 @@ end
 
 function M.gotoPage(name, effect) return gotoPage(name, effect) end
 
+local state_visible = false
+
 local function build(UI)
   local journey = require("custom.journey")
   local layers = require("custom.journey.layers")
@@ -89,6 +91,7 @@ function M:didShow(UI)
     if group then group:removeSelf() group = nil end
     return
   end
+  state_visible = true
   -- `didShow` runs before the scene group is usable for natives and the chips; one frame is enough
   timer.performWithDelay(50, function()
     local ok, err = pcall(build, UI)
@@ -97,7 +100,15 @@ function M:didShow(UI)
 end
 
 function M:didHide()
+  state_visible = false
   if group then group:removeSelf() group = nil end
+end
+
+--- Rotation: the plate moves, so the chips are rebuilt from the new measurements (T-5.1).
+function M:onOrientation()
+  if state_visible then
+    timer.performWithDelay(150, function() M:didShow({ page = "latest" }) end)
+  end
 end
 
 function M:destroy() M:didHide() end

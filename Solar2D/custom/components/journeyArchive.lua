@@ -175,8 +175,15 @@ local function renderRows()
     card:setFillColor(0.99, 0.98, 0.96, 1)
 
     local thumbPath = paths.thumbnail(row.id)
+    local thumb
     if paths.exists(thumbPath) then
-      local thumb = display.newImageRect(state.group, paths.appPath(thumbPath), 44, 44)
+      -- the 3-argument overload takes a filename relative to a base directory; an absolute path is
+      -- refused by newImageRect even when the file is right there
+      local ok, image = pcall(display.newImageRect, state.group, thumbPath,
+        system.ApplicationSupportDirectory, 44, 44)
+      if ok and image then thumb = image end
+    end
+    if thumb then
       thumb.x, thumb.y = x + 46, listTop + offset + ROW_H * 0.5
     else
       local block = display.newRoundedRect(state.group, x + 46, listTop + offset + ROW_H * 0.5,
@@ -348,6 +355,14 @@ local function build(UI)
       log("auto: viewer orientation")
       require("custom.journey.viewer").onOrientation()
     end)
+  elseif step == "download" then
+    local id = rawget(env, "journeyAutoDownloadId") or "2026-02-01"
+    timer.performWithDelay(1200, function()
+      log("auto: download %s", id)
+      journey().download(id, function(ok, note)
+        log("auto: download %s ok=%s note=%s", id, tostring(ok), tostring(note))
+      end)
+    end)
   elseif step == "delete" then
     local id = rawget(env, "journeyAutoDeleteId") or "2026-01-01"
     timer.performWithDelay(1500, function()
@@ -377,6 +392,12 @@ function M:didHide()
   closeModal()
   if state.unsubscribe then state.unsubscribe() state.unsubscribe = nil end
   if state.group then state.group:removeSelf() state.group = nil end
+end
+
+--- Rotation: every coordinate in this component is derived from `ui.plate()`, so a repaint is the
+--- whole of the relayout (T-5.1).
+function M:onOrientation()
+  if state.group then timer.performWithDelay(150, function() M.refresh() end) end
 end
 
 function M:destroy() M:didHide() end

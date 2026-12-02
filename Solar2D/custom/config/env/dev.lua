@@ -14,9 +14,12 @@ return {
   apiBase = "http://127.0.0.1:8088/v1",
   allowInsecureHttp = true,      -- http:// is refused in stage/prod
 
-  -- A static server cannot check a token, so the client simply does not send one.
-  -- The local Worker alternative keeps tokens on: ALLOW_OPEN_MEDIA=true in .dev.vars.
-  mediaToken = false,
+  -- The dev server can check a token (`Scripts/journey_dev_server.py --require-token`), and R-50
+  -- says media fails closed, so the dev lane sends one. It is a JWT minted by Scripts/dev_token.py
+  -- with a known non-secret: it proves the *server refuses without a token*, not that a dev tree is
+  -- protected. Expires 2027-12; re-mint with `Scripts/dev_token.py --id <id>` when it does.
+  mediaToken = true,
+  devToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyMDI2LTAxLTAxIiwic2NvcGUiOiJtZWRpYSIsImlhdCI6MTc5NjE5MDE5MywiZXhwIjoxODI3NzI2MTkzfQ.GEGd9kwVjG9UyCs-XNgpG-PLKBkZke051Vuwg-5nYXQ",
 
   polarSandbox = true,
   polarOrgId = "00000000-0000-0000-0000-000000000000",

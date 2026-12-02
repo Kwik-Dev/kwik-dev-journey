@@ -53,18 +53,19 @@ local function ensureSurface(kind)
       -- `native.newVideo` ignored both its x and y at create on this build (the clip drew at the
       -- window's top-left whatever was passed — KNOWN-ISSUES §19), so the viewer uses the `media`
       -- library, whose object is an ordinary display object and lands where it is told.
-      -- Measured (KNOWN-ISSUES §19): `native.newVideo` honours create-time geometry only for a
-      -- rect close to the authored slot size (~215x121); a plate-sized rect draws at the window's
-      -- top-left instead. The page's own `video` layer passes those small numbers, so the viewer
-      -- does too and keeps the clip inside the plate.
-      local videoW = math.min(w - 40, 320)
-      local videoH = math.floor(videoW * 9 / 16)
+      -- Measured (KNOWN-ISSUES §19): `native.newVideo` keeps the SIZE it is given and discards the
+      -- POSITION, drawing at the window's top-left. So the viewer gives it the whole width and the
+      -- clip's own aspect, which is the one rect where "ignored position" and "intended position"
+      -- are the same thing — and puts its chips in the band underneath rather than inside the plate.
+      local videoW = display.contentWidth
+      local videoH = math.min(math.floor(videoW * 9 / 16), display.contentHeight - ui.STRIP - 8)
       local relative = "journeys/" .. state.id .. "/journey.mp4"
-      state.video = native.newVideo(x + 20, y + 20, videoW, videoH)
+      state.video = native.newVideo(0, 0, videoW, videoH)
       state.video:load(relative, system.ApplicationSupportDirectory)
       pcall(function() state.video:play() end)
-      state.videoRect = { x = x + 20, y = y + 20, width = videoW, height = videoH }
-      log("video id=%s rect=%dx%d at %.0f,%.0f", tostring(state.id), videoW, videoH, x + 20, y + 20)
+      state.videoHeight = videoH
+      log("video id=%s rect=%dx%d at 0,0 (position ignored by the platform)", tostring(state.id),
+        videoW, videoH)
     end
   end
 end
@@ -72,6 +73,13 @@ end
 local function buildChips()
   local x, y, w, h = ui.plate()
   local stripY = y + h - ui.STRIP * 0.5 + 2
+  if state.kind == "video" and state.videoHeight then
+    -- the movie occupies the top of the window, so the controls move below it
+    stripY = math.min(stripY, display.contentHeight - ui.STRIP * 0.5)
+    if (display.contentHeight - state.videoHeight) > ui.STRIP then
+      stripY = state.videoHeight + ui.STRIP * 0.5
+    end
+  end
   if state.chips then state.chips:removeSelf() end
   state.chips = display.newGroup()
 

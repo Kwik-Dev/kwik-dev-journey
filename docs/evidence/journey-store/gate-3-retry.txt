@@ -1,0 +1,11 @@
+[journey] boot swept 1 interrupted transfer file(s)
+[journey] boot demoted id=2026-02-01 to pending (interrupted)
+[journey] boot schema=1 entries=1 entitled=true catalog=pending journeys=2 target=dev provider=apple mediaToken=true
+downloader.lua:20	[journey] fsm id=2026-02-01 pending --download--> downloading
+downloader.lua:20	[journey] commit id=2026-02-01 role=meta bytes=635 verified=true
+downloader.lua:20	[journey] commit id=2026-02-01 role=html bytes=1170 verified=true
+downloader.lua:20	[journey] commit id=2026-02-01 role=mp4 bytes=65136125 verified=false
+downloader.lua:20	[journey] fsm id=2026-02-01 downloading --received--> verifying
+downloader.lua:20	[journey] fsm id=2026-02-01 verifying --ok--> complete
+downloader.lua:20	[journey] download id=2026-02-01 result=complete note=complete
+downloader.lua:20	[journey] thumb id=2026-02-01 ok

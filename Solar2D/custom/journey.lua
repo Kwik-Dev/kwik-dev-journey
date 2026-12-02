@@ -102,11 +102,16 @@ function J.boot(options)
     paths.mkdir(paths.JOURNEYS_DIR())
     paths.mkdir(paths.THUMBS_DIR())
     local swept = 0
-    for _, name in ipairs(paths.list("")) do
-      if name:match("^download%-.+") or name:match("^dl%-.+%.part$") or name:match("%.chunk$") then
-        if paths.remove(name) then swept = swept + 1 end
+    local function sweep(dir)
+      local prefix = (dir == "") and "" or (dir .. "/")
+      for _, name in ipairs(paths.list(dir)) do
+        if name:match("^download%-.+") or name:match("%.part$") or name:match("%.chunk$") then
+          if paths.remove(prefix .. name) then swept = swept + 1 end
+        end
       end
     end
+    sweep("")
+    sweep(paths.THUMBS_DIR())
     if swept > 0 then log("boot swept %d interrupted transfer file(s)", swept) end
   end)
 
@@ -167,9 +172,21 @@ function J.boot(options)
   end
   J._stores:setIndex(index, { entitled = gate:entitled() })
 
+  local ui = require("custom.journey.ui")
+  local px, py, pw, ph = ui.plate()
+  log("boot content=%.0fx%.0f actual=%.0fx%.0f origin=%.0f,%.0f plate=%.0fx%.0f at %.0f,%.0f",
+    display.contentWidth, display.contentHeight, display.actualContentWidth,
+    display.actualContentHeight, display.screenOriginX or 0, display.screenOriginY or 0,
+    pw, ph, px, py)
   log("boot schema=%d entries=%d entitled=%s catalog=%s journeys=%d target=%s provider=%s mediaToken=%s",
     J.SCHEMA, catalog.completeCount(index), tostring(gate:entitled()), "pending",
     #catalog.journeys(index), cfg.target, gate:providerName(), tostring(cfg.mediaToken))
+
+  -- the viewer owns the native surfaces, so rotation is its problem — destroy + recreate, never a
+  -- resize (KNOWN-ISSUES §3). One listener for the app, not one per page.
+  Runtime:addEventListener("orientation", function()
+    guard("orientation", function() return require("custom.journey.viewer").onOrientation() end)
+  end)
 
   -- 8. the network, one frame later so boot never waits on it
   timer.performWithDelay(0, function() guard("sync", function() return J.sync() end) end)

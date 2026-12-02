@@ -77,6 +77,11 @@ end
 
 --- Download one file into Application Support, resuming when a `.part` already exists.
 -- `onDone(ok, { bytes = n, name = …, resumable = bool }, note, err)`
+local function with_token(url, token)
+  if not token or token == "" then return url end
+  return url .. (url:find("?") and "&" or "?") .. "t=" .. token
+end
+
 function self_download(self, options, onDone)
   local target = options.role and paths.rolePath(options.id, options.role) or options.relative
   local partial = options.tempName or paths.partial(target)
@@ -138,7 +143,7 @@ function self_download(self, options, onDone)
   end
 
   paths.mkdir(partial:match("^(.*)/[^/]+$") or "")
-  local handle = self.network.download(options.url, "GET", listener, partial,
+  local handle = self.network.download(with_token(options.url, options.token), "GET", listener, partial,
     options.baseDir or system.ApplicationSupportDirectory, headers)
   if not handle then
     return onDone(false, nil, "network", "network.download refused the request")
@@ -225,20 +230,31 @@ function self_fetchThumb(self, options, onDone)
   if (paths.size(relative) or 0) > 0 then
     return onDone(true, { name = relative }, "cached")
   end
+  paths.mkdir(paths.THUMBS_DIR())
+  local staging = relative .. ".part"
+  paths.remove(staging)
+
   local function listener(event)
-    if event.phase == "ended" and not event.isError then
-      return onDone(true, { name = relative }, nil)
-    elseif event.phase == "ended" then
-      onDone(false, nil, "network")
-    end
+    if event.phase ~= "ended" then return end
+    if event.isError then return onDone(false, nil, "network") end
+    -- `network.download` staged into its own `download-<uuid>` and only renamed to `staging` when
+    -- the transfer ended, so the commit is one more rename — same rule as a journey file (R-10).
+    local bytes = paths.size(staging) or 0
+    if bytes == 0 then return onDone(false, nil, "empty") end
+    paths.remove(relative)
+    local ok, err = paths.rename(staging, relative)
+    if not ok then return onDone(false, nil, "commit", err) end
+    onDone(true, { name = relative, bytes = bytes }, nil)
   end
-  local handle = self.network.download(options.url, "GET", listener, paths.join(paths.THUMBS_DIR(),
-    options.id .. ".jpg.part"), system.ApplicationSupportDirectory)
+
+  local handle = self.network.download(options.url, "GET", listener, staging,
+    system.ApplicationSupportDirectory)
   if not handle then return onDone(false, nil, "network") end
+  self.handles[#self.handles + 1] = handle
   return handle
 end
 
--- ------------------------------------------------------------------ dispatch
+-- ------------------------------------------------------------------ dispatch (methods on the instance)
 
 M.fetchCatalog = self_fetchCatalog
 M.download = self_download

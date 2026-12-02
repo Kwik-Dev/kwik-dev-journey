@@ -9,13 +9,30 @@ local M = {}
 M.PLATE_W = 480
 M.STRIP = 34
 
+--- The store draws into the whole content area, not into a measured plate.
+---
+--- The first version hardcoded the Kwik editor skin's 480x370 plate, which was wrong the moment the
+--- app ran in a device skin (iPhone 6, 750x1334): the chips landed mid-screen and the footer was
+--- clipped. `actualContent*` is the area the app actually owns on whatever skin is selected, and
+--- the bottom `M.STRIP` stays free because a native view covering it would eat the taps
+--- (KNOWN-ISSUES §5).
 function M.plate()
-  local width, height = display.contentWidth, display.contentHeight
-  local plateW = math.min(M.PLATE_W, width - 40)
-  local plateH = math.min(370, height - M.STRIP - 40)
-  local x = (width - plateW) * 0.5
-  local y = (height - plateH) * 0.5 - 10
-  return x, y, plateW, plateH
+  local width = display.actualContentWidth or display.contentWidth
+  local height = display.actualContentHeight or display.contentHeight
+  local originX = display.screenOriginX or 0
+  local originY = display.screenOriginY or 0
+  local margin = math.max(8, math.floor(width * 0.02))
+  local x = originX + margin
+  local y = originY + margin
+  local w = width - margin * 2
+  local h = height - margin * 2 - M.STRIP
+  return x, y, w, h
+end
+
+function M.viewport()
+  return display.actualContentWidth or display.contentWidth,
+    display.actualContentHeight or display.contentHeight,
+    display.screenOriginX or 0, display.screenOriginY or 0
 end
 
 function M.group(parent)

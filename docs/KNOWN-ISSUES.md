@@ -458,3 +458,36 @@ computed rect.
   `env.journeyAutoNav` / `env.journeyAutoArchive`, which log every step
   (`[journey] archive-ui auto: …`) so a screenshot can be matched to a line. They are commented out
   in `main.lua` and must never ship set.
+
+## 20. Four things the device-skin run and the thumbnail path exposed — `worked around`
+
+**20a. A thumbnail was downloaded and never committed.** `remote.fetchThumb` handed
+`network.download` the name `thumbs/<id>.jpg.part` and its `ended` listener called `onDone` without
+renaming it, so the index recorded `"thumbs":{"2026-01-01":{"bytes":0,…}}` while the real bytes sat
+in a `.part` file. Fixed: mkdir, download to `.part`, check the size, `paths.rename` to
+`thumbs/<id>.jpg`, report the committed size. The boot sweep now also clears `thumbs/*.part` and
+`thumbs/download-*` (the library's own staging names).
+
+**20b. `display.newImageRect` refuses an absolute path.** `newImageRect(group, absolutePath, w, h)`
+returned `nil` and the next line died with "attempt to index local 'thumb'". The 3-argument form
+wants a *filename* plus a base directory: `newImageRect(group, "thumbs/x.jpg",
+system.ApplicationSupportDirectory, w, h)`.
+
+**20c. The editor skin's plate is not the device's content area.** Every component laid itself out
+inside a hardcoded 480×370 rect measured from the Kwik Portrait Editor skin. In an iPhone 6 skin
+(750×1334, content 375×667) the chips landed mid-screen and the footer was clipped. `ui.plate()` now
+derives the area from `display.actualContentWidth/Height` + `screenOrigin*`, and boot logs the three
+numbers:
+
+```
+[journey] boot content=375x667 actual=375x667 origin=-0,-0 plate=359x617 at 8,8
+```
+
+**20d. A finished download stayed "QUEUED" forever.** `_finish` published the queue map *before*
+clearing `self.current`, so the id was always in it and `catalog.rows` preferred "queued" over the
+record's own state — a failed download showed QUEUED instead of RETRY in the grid. Clear then
+publish.
+
+Also measured while fixing 20c: with `env.mode = "production"` the editor chrome is gone
+(`editor = false`, guides off) and `env.target = "dev"` keeps the local backend, which is the
+combination every device-skin screenshot in `docs/evidence/journey-store/` now uses.

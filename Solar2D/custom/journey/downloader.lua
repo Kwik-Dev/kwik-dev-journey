@@ -167,7 +167,8 @@ function M._fetch(self, bb, entry, record, id)
   local remoteFile = entry.files[role]
   if not remoteFile then return true end   -- skipped by the tree, but be forgiving
   local relative = paths.rolePath(id, role)
-  local url = (self.journey.config().apiBase or "") .. "/" .. remoteFile.path
+  local cfg = self.journey.config()
+  local url = (cfg.apiBase or "") .. "/" .. remoteFile.path
   local limit = (role == "mp4") and self.limits.mp4TimeoutMs or self.limits.htmlTimeoutMs
 
   self:_watchdog(limit, role, function()
@@ -189,6 +190,7 @@ function M._fetch(self, bb, entry, record, id)
     -- a bare name in the Application Support ROOT: network.download does not create the folder
     -- for a path, so staging happens beside index.json and the commit renames it into journeys/<id>/
     tempName = string.format("dl-%s-%s.part", id, role),
+    token = cfg.mediaToken and cfg.token or nil,
     bytes = remoteFile.bytes,
     etag = remoteFile.sha256,
     timeoutMs = limit,
@@ -292,7 +294,7 @@ function M._fetch_thumb(self, bb)
     if ok and info then
       index_json.setThumb(self.journey.index(), id, {
         name = info.name,
-        bytes = paths.size(paths.thumbnail(id)) or 0,
+        bytes = tonumber(info.bytes) or paths.size(paths.thumbnail(id)) or 0,
         fetchedAt = paths.stamp(),
       })
       index_json.save(self.journey.index())
@@ -359,8 +361,9 @@ function M._tick(self)
     end
     if status == bt.FAILED then
       local reason = self.bb.failReason or "procedure_failed"
-      fsm.apply(self.story.record, "fail", reason, log)
-      fsm.apply(self.story.record, "give_up", reason, log)
+      -- `give_up` is only legal from `retrying`; a first-attempt failure goes straight to `failed`
+      local record = self.story.record
+      fsm.apply(record, fsm.next(record.status, "give_up") and "give_up" or "fail", reason, log)
       index_json.save(self.journey.index())
       self:_finish(false, reason)
       return
@@ -379,6 +382,9 @@ function M._finish(self, ok, note)
   self:_cancelWatchdog()
   local record = self.story and self.story.record
   local id = self.story and self.story.id
+  -- drop out of `current` BEFORE publishing the queue map, or the finished journey stays "queued"
+  -- in the grid forever (it did: a failed download still showed QUEUED)
+  self.current = nil
   if self.journey and id then
     self.journey.stores():setQueue(self:queueMap())
     self.journey.stores():setIndex(self.journey.index(), { entitled = self.journey:entitled() })

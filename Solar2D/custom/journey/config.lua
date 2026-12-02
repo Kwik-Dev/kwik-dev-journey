@@ -101,6 +101,7 @@ function M.load()
     limits = M.limits,
     logLevel = table_.logLevel or "info",
     mediaToken = table_.mediaToken == true,
+    token = table_.devToken,   -- dev lane only: public, expiring, and refused by a server that checks
     mockEntitled = table_.mockEntitled == true,
     verifyAll = table_.verifyAll == true,
     seedFixtureDir = table_.seedFixtureDir,
