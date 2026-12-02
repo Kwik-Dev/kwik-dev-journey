@@ -115,6 +115,35 @@ What this deliberately does **not** exercise: the media token, `Access-Control-A
 `Range` passthrough and the 304 for `catalog`. Those are the Worker's job, and they are tested in
 `Server/journey-api` (vitest + miniflare) — a static server cannot stand in for them.
 
+### Real sessions instead of the fixture
+
+`fixtures/sessions/` holds recorded journey sessions — a self-contained HTML report and the MP4 made
+from the same run — so the dev lane can be exercised with the real 33 MB article rather than the
+two-second test pattern. `Scripts/journey_import_sessions.py` builds them:
+
+```bash
+Scripts/journey_import_sessions.py                     # dry run: what would be imported
+Scripts/journey_import_sessions.py --import --publish --check
+```
+
+* the id is the **MP4's mtime date** (the recording date), so re-importing does not invent a journey;
+  two sessions from one day get `-b`, `-c`
+* pairs default to `~/GitHub/kwik5-siteground/docs/journey-*.{html,mp4}`; `--from` overrides
+* `thumb.jpg` is not copied — the publisher extracts it from the MP4
+* folders are published in date order, which matters: every write makes the newest date the catalog's
+  `latest`, and the publisher enforces US-1 (**only the latest is free**), so the last one imported is
+  free and every earlier one lands in the paid archive
+* `fixtures/sessions/` is gitignored: these are real recordings, and the committed fixtures stay tiny
+
+Then serve it with the token on, which is the whole point of doing this locally:
+
+```bash
+export JOURNEY_DEV_TOKEN_SECRET=dev-only-not-a-secret
+Scripts/journey_dev_server.py --require-token
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8088/v1/catalog                        # 200
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8088/v1/journeys/2026-11-28/journey.mp4 # 403
+```
+
 If you want the token path *and* no Cloudflare, run the Worker locally instead — it needs one
 explicit flag, because its default is fail-closed:
 

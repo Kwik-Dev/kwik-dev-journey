@@ -27,3 +27,6 @@ __pycache__/
 .kwik/logs/
 UXP/*.ccx
 .kwik/exporter/
+
+# imported journey sessions: real 33 MB recordings, built by Scripts/journey_import_sessions.py
+fixtures/sessions/
