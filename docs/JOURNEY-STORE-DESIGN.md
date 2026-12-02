@@ -952,7 +952,7 @@ The `product → inventory item` indirection is copied from `kwik4tmplt/componen
 ```lua
 iap.init{
   catalogue         = M.catalogue,
-  filename          = M.inventoryFile,       -- lands in Application Support, next to index.json
+  filename          = M.inventoryFile,       -- lands in system.DocumentsDirectory (measured, S-0.4)
   salt              = M.salt,
   debugMode         = (system.getInfo("environment") == "simulator"),
   failedListener    = function(item, tx) … end,
@@ -985,8 +985,13 @@ end,
 The paywall listens for `journey:restore_needed` and shows *Restore purchases* with an
 explanation. Do not silently re-grant: a bad hash may be a real tamper attempt.
 
-`iap_badger` already persists the inventory (hashed with `crypto.md5` + salt) and reloads it on
-`init`, so the *store* is the first source of truth; `index.json → entitlement` is the cache that
+`iap_badger` reloads the inventory on `init`, hashed with `crypto.md5` + salt — but it **never
+saves by itself**: `saveInventory()` is public (`iap_badger.lua:632`) with no internal caller, so
+`entitlement.lua` must call it after every grant and every revoke, or the purchase is memory-only
+and a relaunch loses it (measured, S-0.4, `KNOWN-ISSUES` §15). The file itself lands in
+`system.DocumentsDirectory`, not Application Support: `DefaultLocation` is Documents and
+`ValidLocations` admits only Documents/Caches/Temporary (`:291-296`). The *store* is still the
+first source of truth; `index.json → entitlement` is the cache that
 lets the archive render offline before/without a store round-trip (`R-38`).
 
 Reconciliation rule: if the store says entitled and the index says not, **the store wins**
@@ -1000,6 +1005,7 @@ function M.purchase(opts)
   M.purchasing = true
   local function done(ok, reason)
     M.purchasing = false
+    iap.saveInventory()   -- the library does not persist on its own (KNOWN-ISSUES §15)
     … cache entitlement from iap.getInventoryValue(M.item) … save index …
     Runtime:dispatchEvent{name = "journey:entitlement"}
   end
@@ -1028,7 +1034,7 @@ inventory — never grant here as well, or a refund would leave a stale grant be
 ```lua
 iap.restore(false, function(productName, event)
   if event.firstRestoreCallback then ui.restoring = false end
-  if productName == M.product then done(true, "restore") end
+  if productName == M.product then done(true, "restore") end  -- done() saves the inventory
 end, failedListener)
 ```
 

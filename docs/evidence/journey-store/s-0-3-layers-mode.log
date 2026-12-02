@@ -1,0 +1,9 @@
+latest.lua:20	[spike] prelude sceneName=App.journey.latest page=latest
+latest.lua:28	[spike] S-0.3 bound web/video -> journeys/2026-12-01/
+	layer_web.lua:3>	@@@@	journey.html	journeys/2026-12-01/
+journeySpike.lua:24	[spike]	mode=layers didShow content=960x590 actual=960x590
+journeySpike.lua:24	[spike]	probe journeys/2026-12-01/journey.html -> FOUND 1687364 bytes
+journeySpike.lua:24	[spike]	probe journeys/2026-12-01/journey.mp4 -> FOUND 28560 bytes
+journeySpike.lua:24	[spike]	probe spikes/jsprobe.html -> FOUND 1061 bytes
+journeySpike.lua:24	[spike]	S-0.3 props.systemDir=userdata: 0x104ca077a wwwDir=App/journey/assets/www/ assetDir=App/journey/assets/ turnOffNativeVideo=false
+journeySpike.lua:24	[spike]	S-0.3 web.obj=true video.obj=true video.currentTime=1.25744875 video.totalTime=4

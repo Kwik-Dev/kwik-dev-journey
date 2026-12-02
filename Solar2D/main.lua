@@ -22,7 +22,7 @@ if env.mode == "development" or env.mode == "debug" then
     httpServer = true,
     scale      = 1,
     showPageName = true,
-    turnOffNativeVideo = false
+    turnOffNativeVideo = false -- PHASE-0 SPIKE S-0.3: was true; the store needs the real movie
   }
 elseif env.mode == "production" then
   env.props = {
@@ -91,6 +91,8 @@ if env.setPlugin(env.mode)  then
   end
 
   local kwik = require("kwiksher.kwik")
+  -- PHASE-0 SPIKE S-0.3: per-layer base-dir override, installed before any page prelude runs.
+  require("custom.journey.native_dir").install()
   --
   --display.setDefault( "background", 0.2, 0.2, 0.2, 0.1 )
   kwik.useGradientBackground()
@@ -110,6 +112,7 @@ if env.setPlugin(env.mode)  then
         "myComponent",
         "pageLayout",
         "thumbnailNavigation",
+        "journeySpike", -- THROWAWAY phase-0 spike harness, remove with custom/components/journeySpike.lua
         "index"
         -- "keyboardNavigation",
       }

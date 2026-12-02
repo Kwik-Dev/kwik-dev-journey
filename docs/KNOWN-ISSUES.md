@@ -174,3 +174,150 @@ page looks blank. OS-level capture is the only way to see them.
 The documented helper is absent (`attempt to call field 'contentToScreen' (a nil value)`),
 so screen-position maths has to go through `display.screenOrigin*` /
 `display.actualContent*` by hand.
+
+---
+
+## 12. S-0.1 — a native web view renders a page from Application Support — pass
+
+**Do.** A throwaway component created `native.newWebView` and called
+`:request("journeys/2026-12-01/journey.html", system.ApplicationSupportDirectory)`, plus a second
+view on a probe page whose *body is produced by its own script*.
+
+**Evidence.** `docs/evidence/journey-store/s-0-1a-webview-app-support.png` — the 1.69 MB baseline
+page with its red `APPLICATION SUPPORT FIXTURE · journeys/2026-12-01/journey.html` banner.
+`s-0-1b-0-2-js-video.png` — the probe page printing
+
+```
+JS RAN under file:
+origin=file://
+localStorage=OK(1)
+sessionStorage=OK(1)
+xhr=(function)
+```
+
+so `file://` here is **not** opaque for `localStorage`, `sessionStorage` or `XMLHttpRequest`.
+The fixture page itself carries **no** `<script>` tag (`grep -c "<script" journey.html` → 0), which
+is why the probe exists: "the page's JS survives" cannot be read off the real page.
+
+**Placement.** `native.newWebView` places by its **centre**, not its top-left —
+`lua_modules/kwiksher/kwik/components/kwik/layer_web.lua` says so and the measurement agrees: a
+view created at `(40, 60, 160, 90)` landed half off the left edge, centred on that point. Pass the
+centre when placing a page-sized view.
+
+**Verdict.** Pass, no fallback. `webview:request(path, ApplicationSupportDirectory)` is the
+mechanism the viewer uses; `system.DocumentsDirectory` and absolute `file://` URLs stay unneeded.
+
+## 13. S-0.2 — a native video plays from Application Support — pass
+
+**Do.** `native.newVideo(x, y, w, h)` + `:load("journeys/2026-12-01/journey.mp4",
+system.ApplicationSupportDirectory)` + `:play()` on the staged 4 s testsrc clip.
+
+**Evidence.** Three samples one second apart:
+
+```
+S-0.2 play ok=true totalTime=4
+S-0.2 sample 1 currentTime=1.001620458
+S-0.2 sample 2 currentTime=2.018690542
+S-0.2 sample 3 currentTime=2.989080667
+```
+
+`docs/evidence/journey-store/s-0-1b-0-2-js-video.png` shows the colour-bar clip on the stage.
+`video.isPlaying` reads back `nil` in this build — use `currentTime` advance, not `isPlaying`.
+
+**Placement — not settled.** A view requested at `(250, 320, 460, 160)` drew its picture smaller
+than the requested rect and not at its origin. Whether `newVideo` takes the origin (as the plugin
+comment claims) or the centre is therefore **not** measured yet; T-6.1 measures it before the
+viewer is laid out. What is proven here is playback from Application Support.
+
+**Verdict.** Pass for playback, no fallback. Geometry is carried to T-6.1 as a known unknown.
+
+## 14. S-0.3 — the per-layer base-dir override works; `layers` mode wins — pass
+
+**Do.** `custom/journey/native_dir.lua` wraps `components.kwik.layer_web` / `.layer_video`
+`create`, and swaps `UI.props.systemDir` + `wwwDir` / `assetDir` only for the create call
+(design §6.2). The latest page prelude then set `baseDir = system.ApplicationSupportDirectory`,
+`dirPrefix = "journeys/2026-12-01/"`, `isLocal = true` on the two instance modules.
+
+**Evidence.** With the override in place the plugin itself reports the new prefix:
+
+```
+[journey] native_dir installed
+[spike] S-0.3 bound web/video -> journeys/2026-12-01/
+	layer_web.lua:3>	@@@@	journey.html	journeys/2026-12-01/
+[spike] S-0.3 web.obj=true video.obj=true video.currentTime=1.25744875 video.totalTime=4
+[spike] S-0.3 props.systemDir=userdata: 0x104ca077a wwwDir=App/journey/assets/www/ assetDir=App/journey/assets/
+```
+
+`docs/evidence/journey-store/s-0-3-layers-mode.png` — the latest page showing the fixture's banner
+in the web slot and the testsrc clip in the video slot, both read from Application Support.
+`props.systemDir` / `wwwDir` / `assetDir` are back to their app values after the two creates, which
+is the whole point of a per-layer override: nothing else can see it.
+
+**The other page.** Starting at `archive` with the override installed builds normally:
+`s-0.3 page=archive builds with native_dir installed; props.systemDir=userdata imgDir=App/journey/assets/images/`
+(`docs/evidence/journey-store/s-0-3-archive-page.png`). The journey book has no page with an image
+layer yet, so "a page with images is unchanged" rests on the restored props plus this build, not on
+a rendered poster.
+
+**`env.page` is not the page.** The first version of the prelude binding read
+`require("env").page`; booting with `env.page = "archive"` then made `latest.lua` require
+`App.journey.components.archive.layers.web_placeholder_web`, which does not exist, so
+`App.journey.latest` failed to load and the context fell back to the legacy
+`components.latest.index` path — the same dead end as §9. The page's own name is the scene name's
+last segment (`local page = tostring(sceneName):match("([^.]+)$")`). `layers.bind(book, page)` in
+T-4.2 must use that, not `env.page`.
+
+**Verdict.** Pass — `config.sourceMode = "layers"` (design AD-2/AD-12 becomes a measurement). Page
+mode is not needed and stays unbuilt; it would blank any bundled image on the page it runs on.
+
+## 15. S-0.4 — `iap_badger` on the Simulator: purchase, relaunch, restore — pass, with three corrections
+
+**Do.** `iap.init` with the design §9.1 catalogue, `simulatorPrice = "$9.99"`, a throwaway salt,
+`debugMode = true`; then `iap.purchase`, a relaunch, and a restore from an empty inventory
+(`doNotLoadInventory = true`).
+
+**Evidence.**
+
+```
+[spike] S-0.4 loadProducts journey_archive title=Journey Archive localizedPrice=$9.99 type=inapp
+[spike] onPurchase fires
+[spike] S-0.4 purchase callback product=journey_archive value=true
+[spike] S-0.4 saveInventory() called
+[spike] after purchase Documents/journey_store.txt PRESENT 73 bytes: 26504482b5f05244605bd28eca59f8ac{"unlock_journey_archive":{"
+-- relaunch --
+[spike] S-0.4 after init value=true
+[spike] S-0.4 relaunch value=true (must be true)
+-- restore, starting from an empty inventory --
+[spike] S-0.4 restore from empty inventory: before=0
+[spike] onPurchase fires
+[spike] S-0.4 restore callback product=journey_archive first=true value=true
+[spike] S-0.4 after restore value=true
+[spike] after restore Documents/journey_store.txt PRESENT 73 bytes: 2650448…
+```
+
+**Correction 1 — the library never saves by itself.** `saveInventory()` is public
+(`iap_badger.lua:632`) and has **no internal caller**; nothing on the purchase, restore or refund
+path writes the file. `getInventoryValue` returns `true` from memory while
+`journey_store.txt` does not exist, so a relaunch loses the purchase. The store must call
+`iap.saveInventory()` after every grant and every revoke.
+
+**Correction 2 — it saves to `Documents`, not Application Support.** `DefaultLocation =
+system.DocumentsDirectory` (`:291`) and `ValidLocations` is
+`{ Documents, Caches, Temporary }` (`:293`) — Application Support is not a legal target and
+`changeDefaultSaveLocation` is not exported. `journey_store.txt` therefore lands in
+`system.DocumentsDirectory`; `index.json` stays in Application Support. Design §9.1/§9.2 said
+"next to index.json" and is now corrected. Consequence: the inventory file is in the directory
+iOS backs up — harmless for a 73-byte hash+flag that the index cache also carries, and
+`R-62` (durable *downloads* in Application Support) is unaffected.
+
+**Correction 3 — a Simulator restore is a dialog, not a function.** `iap.restore` in debug mode
+calls `fakeRestore()`, which shows an alert whose options are *Simulate time out / Simulate fail /
+Cancel / **Restore products***; only the fourth re-grants. `docs/evidence/journey-store/` keeps the
+log excerpt, and the harness pressed the button through System Events:
+`click button "Restore products" of sheet 1 of window 1 of process "Corona Simulator"`.
+A purchase is the same story — `fakePurchase` asks *Successful / Cancelled / Failed*, and Return
+takes the first button.
+
+**Verdict.** Pass. Phase 5's gate can rely on the store; `entitlement.lua` must call
+`iap.saveInventory()`, and the paywall must not report a purchase as durable before that call
+returns without error.
