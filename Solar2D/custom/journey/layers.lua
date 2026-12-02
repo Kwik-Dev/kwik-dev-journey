@@ -100,6 +100,35 @@ function M.slotRects()
   }
 end
 
+--- The rects an AUTHORED page declares, in content coordinates — same shape as slotRects() so the
+--- chrome does not care which page it is drawing on. `layer_web` adds half its size to the placeholder
+--- centre (its own centre correction), so the view's centre is not the placeholder's.
+function M.authoredRects(book, page)
+  local w, h = contentMetrics()
+  local ox = (display.contentWidth - 480) * 0.5
+  local oy = (h - 320) * 0.5
+  local out = { layout = "side" }
+  local slots = {
+    { key = "video", name = "video_placeholder", centre = false },
+    { key = "web", name = "web_placeholder", centre = true },
+  }
+  for _, slot in ipairs(slots) do
+    local ok, layout = pcall(require, "App." .. book .. ".components." .. page
+      .. ".layers." .. slot.name)
+    if ok and type(layout) == "table" and layout.layerProps then
+      local props = layout.layerProps
+      local cx = props.x * 0.25 + ox
+      local cy = props.y * 0.25 + oy
+      if slot.centre then cx, cy = cx + props.width * 0.5, cy + props.height * 0.5 end
+      out[slot.key] = { x = cx - props.width * 0.5, y = cy - props.height * 0.5,
+        w = props.width, h = props.height, cx = cx, cy = cy,
+        labelY = slot.key == "video" and (cy - props.height * 0.5 - 12)
+          or (cy + props.height * 0.5 + 20) }
+    end
+  end
+  return out
+end
+
 --- Write the slot geometry onto the authored layers, in the units each class reads.
 ---
 --- Both classes position themselves from the placeholder's `localToContent(0, 0)` — which is its
@@ -107,6 +136,9 @@ end
 --- top (its own centre correction), so the web placeholder has to be authored half a slot up and to
 --- the left of where the view should land.
 function M.slotLayout(book, page)
+  -- an authored landscape page carries fixed layerProps; overwriting them with the derived portrait
+  -- numbers is exactly the bug this page exists to avoid
+  if tostring(page):match("_landscape$") then return end
   local okLayout, videoLayout = pcall(require, "App." .. book .. ".components." .. page
     .. ".layers.video_placeholder")
   local okWeb, webLayout = pcall(require, "App." .. book .. ".components." .. page
@@ -131,6 +163,14 @@ end
 
 --- Bind the latest page's `web` and `video` layers to `src`. Called from the page prelude, so it
 --- runs before the scene instantiates the classes.
+--- The rects the chrome should draw against: authored for a landscape page, derived otherwise.
+function M.currentRects(book, page)
+  if tostring(page):match("_landscape$") then
+    return M.authoredRects(book, page)
+  end
+  return M.slotRects()
+end
+
 function M.bind(book, page)
   local journey = require("custom.journey")
   -- size and place the slots before the scene builds them (a native view cannot be resized later)

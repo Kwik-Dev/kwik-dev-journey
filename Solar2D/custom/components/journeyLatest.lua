@@ -30,6 +30,7 @@ function M.gotoPage(name, effect) return gotoPage(name, effect) end
 
 local state_visible = false
 local nav_done = false
+local currentPage = "latest"   -- the page the chrome is drawn for: `latest` or `latest_landscape`
 
 --- One glyph per surface kind: a play triangle for the movie, a page with three rules for the report.
 --- Drawn as vectors rather than shipped as images so a colour change costs nothing.
@@ -64,7 +65,7 @@ local function buildSlotLabels()
   local src = layers.source(index)
   local entry = index and index.catalog
   local record = index and index.downloads and index.downloads[src.id or ""]
-  local rects = layers.slotRects()
+  local rects = layers.currentRects(require("env").book, currentPage)
   local tint = { 0.16, 0.19, 0.24 }
 
   local function row(kind, rect, text)
@@ -100,7 +101,7 @@ local function buildHeadline()
   local index = journey.index()
   local src = layers.source(index)
   local entry = catalog.find(index, src.id)
-  local rects = layers.slotRects()
+  local rects = layers.currentRects(require("env").book, currentPage)
 
   local title = entry and entry.title or "Journey"
   local headline = display.newText{ parent = group, text = title, x = cw * 0.5,
@@ -110,13 +111,12 @@ local function buildHeadline()
 
   local description = entry and entry.description or nil
   if description and description ~= "" then
-    -- side by side there is no room under the report (the strip is 20 pt below it), so the sentence
-    -- goes under the title instead
-    local side = rects.layout == "side"
+    -- under the report in both layouts: the landscape slot is shorter, so its label sits closer and
+    -- the sentence still clears the strip (262.5 + 20 + 16 = 298, strip top 333 at 812x375)
     local body = display.newText{ parent = group, text = description, x = cw * 0.5,
-      y = side and (rects.video.labelY - 20) or (rects.web.labelY + 22),
-      width = cw - 56, font = native.systemFont, fontSize = 11, align = "center" }
-    body.anchorY = side and 1 or 0
+      y = rects.web.labelY + 16, width = cw - 56, font = native.systemFont, fontSize = 10,
+      align = "center" }
+    body.anchorY = 0
     body:setFillColor(0.42, 0.45, 0.50)
   end
 end
@@ -182,11 +182,12 @@ local function build(UI)
 end
 
 function M:didShow(UI)
-  if UI.page ~= "latest" then
+  if UI.page ~= "latest" and UI.page ~= "latest_landscape" then
     if group then group:removeSelf() group = nil end
     return
   end
   state_visible = true
+  currentPage = UI.page
   -- `didShow` runs before the scene group is usable for natives and the chips; one frame is enough
   timer.performWithDelay(50, function()
     local ok, err = pcall(build, UI)

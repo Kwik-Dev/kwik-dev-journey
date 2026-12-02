@@ -550,3 +550,29 @@ wired to the object that actually exists.
 **Evidence** (iPhone 6 skin, 2026-12-02): `lifecycle-after-return-portrait.png` and
 `lifecycle-after-return-landscape.png` — the movie and the `DOWNLOADED · 2026-01-01` line are back
 after the round trip, portrait and after `Hardware → Rotate Left`.
+
+## 23. Rotation corrupts the latest page, and it cannot be repaired in place — `fixed`
+
+**Symptom.** Rotate the Simulator on `latest` and the native slots draw away from the Corona chrome
+around them: the title and captions sit where the layout says, the movie and report sit somewhere
+else. Portrait is correct before the first rotation.
+
+**Measured.** With the slots at `173,187 323x182` and `575,187 449x182` in an 812×375 content and an
+identity scene group (`x=0 y=0 s=1/1`), the surfaces still drew off their rects. Re-assigning
+`x`/`y`/`width`/`height` afterwards did not move them. Two things that look like fixes are not:
+
+* `composer.removeScene` + `app:showView(samePage)` → `sceneHandler.lua:20: attempt to concatenate
+  field 'appName' (a nil value)`; a rebuilt page does not get the `sceneProps` a real transition
+  carries. `composer.gotoScene("custom.commands.page_reload")` fails the same way.
+* `layers.slotRects()` was already correct for landscape, so the rects were never the problem.
+
+**Fix.** A second page. `App/journey/latest_landscape.lua` + `components/latest_landscape/layers/`
+carry fixed landscape `layerProps` (two columns: movie 267×150 at design `394,640`, report 267×150 at
+`992,340`, which maps to `264,187` and `547,187` in an 812×375 content), the page is added to
+`App/journey/index.lua`, and `pageLayout` performs `gotoPage` in both directions on orientation —
+150 ms debounce, skipped while the viewer is open. `layers.slotLayout()` refuses to overwrite an
+authored page, and the chrome asks `layers.currentRects()` instead of assuming the derived rects.
+
+Verified: `[pageLayout] orientation landscapeRight -> latest_landscape ok=true`,
+`orientation portrait -> latest ok=true`, both screenshots captured; the layout is right in both
+directions with no console errors.

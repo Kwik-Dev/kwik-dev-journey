@@ -164,12 +164,18 @@ The page owns the layout; the store adds the chip row, one line of text, and the
 * **Landscape: two columns.** Stacking in 375 pt of height gives each slot ~147 pt and leaves the
   report 780 pt wide — five to one, which is a strip, not a page. Side by side the movie keeps 16:9 on
   the left and the report takes the rest (at 812×375: `12..335` and `351..800`, both 182 tall).
-* **Landscape is not a supported layout for this page yet.** The book is authored portrait
-  (`config.lua` content 320×480, `pageLayout` says "an upside-down device is not a layout this book
-  has"), and after a rotation the native views and the Corona chrome disagree about where the content
-  area is: the logged rects are exact and still the movie draws away from its caption. The column
-  branch is correct and unused until the page itself is portrait-locked or re-authored; do not read a
-  landscape screenshot of `latest` as a verdict on it.
+* **Landscape is its own page, not a re-layout.** Rotation cannot be fixed in place: once the stage
+  transform changes, the native views and the Corona chrome disagree about where the content area is,
+  and the logged rects stay exact while the surfaces draw away from their captions. Rebuilding the
+  same page fails too (`composer.removeScene` + `app:showView` leaves the fresh create without
+  `props.appName` → `sceneHandler.lua:20`). So `latest` and **`latest_landscape`** are two pages with
+  their own authored `layerProps`, added to the book's `index.lua`, and `pageLayout` performs
+  `gotoPage("latest_landscape")` / `gotoPage("latest")` on rotation — the one path that builds a page
+  with its sceneProps. The transition is skipped while the viewer is open, because the viewer owns its
+  surface and already re-creates it correctly.
+* Authored geometry is not overwritten: `layers.slotLayout()` returns early for a page whose name ends
+  in `_landscape`, and the chrome reads `layers.currentRects()` — derived rects for `latest`, the
+  page's own `layerProps` for `latest_landscape` — so captions, chips and surfaces stay in one system.
 * **The page has a headline**: the catalog entry's `title` (16 pt bold, centred) above the movie, and
   its `description` (11 pt, centred, wrapped, muted) below the report — the two blocks fill the space
   the slots left empty and are the same fields the archive row reads. Both come from `catalog.json`,

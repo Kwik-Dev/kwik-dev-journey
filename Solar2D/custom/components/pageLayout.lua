@@ -64,7 +64,8 @@ local function layoutSlots(UI)
   -- cannot be resized after create), so the plate, the caption and the view agree by construction;
   -- the plugin's own `slotRect` stays as the fallback for a page the store does not own
   local okRects, rects = pcall(function()
-    return require("custom.journey.layers").slotRects()
+    local layers = require("custom.journey.layers")
+    return layers.currentRects(env.book, UI.page or env.page)
   end)
   for _, name in ipairs({ "video_placeholder", "web_placeholder" }) do
     local key = name:match("^(%a+)") -- video / web
@@ -152,25 +153,37 @@ function M:didShow(UI)
 
   if not wired then
     wired = true
-    -- Landscape needs a page that was BUILT for landscape (issue: rotation corrupts the native slot
-    -- geometry — the log is right and the surfaces still draw away from their captions). Rebuilding
-    -- the same page in place does not work either: `composer.removeScene` + `app:showView` leaves the
-    -- fresh create without `props.appName` and it dies in `sceneHandler`. A page transition to a
-    -- dedicated landscape page is the fix; until that page exists, keep the portrait arrangement
-    -- (an upside-down device is not a layout this book has) and only re-place the slots.
+    -- A rotation is a page transition, not a re-layout: `native` views and the Corona chrome stop
+    -- agreeing about the content area once the stage transform changes, and no amount of re-assigning
+    -- x/y fixes that (measured). `latest_landscape` is a page authored at landscape geometry, so the
+    -- surfaces are created at the right size in the right place, and `latest` is authored for
+    -- portrait. Both directions go through `gotoPage`, which is the one path this book has that
+    -- reliably builds a page with its sceneProps.
     Runtime:addEventListener("orientation", function(event)
       local viewer = require("custom.journey.viewer")
       if viewer.isOpen() then
         viewer.onOrientation()          -- the viewer owns its own surface
         return
       end
-      if lastOrientation == event.type then return end
+      -- the listener is installed once, on whichever page was first shown, so the page has to come
+      -- from the app's current scene — `UI` here is that first page's UI and says "latest" forever
+      local app = require("controller.Application").get()
+      local current = app and app.scene and app.scene.UI and app.scene.UI.page
+      local page = current or UI.page or env.page
+      local target = nil
+      if page == "latest" and event.type:match("^landscape") then
+        target = "latest_landscape"
+      elseif page == "latest_landscape" and event.type:match("^portrait") then
+        target = "latest"
+      end
+      if not target or lastOrientation == event.type then return end
       lastOrientation = event.type
-      layoutSlots(UI)
-      timer.performWithDelay(60, function()
-        local fullscreen = require("custom.fullscreen")
-        if fullscreen.layout then fullscreen.layout() end
-        layoutSlots(UI)
+      timer.performWithDelay(150, function()
+        local ok, err = pcall(function()
+          require("kwiksher.kwik.commands.kwik.pageAction"):gotoPage(target, "fade", 0, 0.2)
+        end)
+        print("[pageLayout] orientation " .. tostring(event.type) .. " -> " .. target
+          .. " ok=" .. tostring(ok) .. " " .. tostring(err))
       end)
     end)
   end
