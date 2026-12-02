@@ -298,7 +298,70 @@ everything else → not) is a five-line mapping, not a machine.
 
 ---
 
-## 4. How the three layers would compose
+## 4. Content protection (`RD-9`): is BinaryArchive a fit?
+
+Candidate: [`siudesu/BinaryArchive`](https://github.com/siudesu/BinaryArchive) — read at commit
+`6d62d04`. It is a genuine Solar2D module: MIT, one 1 013-line Lua file, an archive container with a
+signature header, and **optional AES-256-CBC** through `plugin.openssl`. Wrappers create
+`display.*` / `graphics.*` objects from archived images via the **Bytemap** plugin
+(`com.xibalbastudios`). Neither plugin is declared in `build.settings` today, and neither is
+installed in the Simulator.
+
+### What it actually does, measured from the source
+
+| fact | consequence |
+| ---- | ----------- |
+| key is passed by the app: `bin.new{key=…}` / `bin.load{key=…}`; it is kept in memory, not in the archive header | the same key ships in every copy of the app — this is obfuscation, not a boundary |
+| images can be read **without extraction** (Bytemap textures from memory) | the one genuinely extraction-free path — and our journeys contain **no images** (the HTML is self-contained base64) |
+| any **non-image** file "would need to be extracted before it can be used" (README FAQ 7); `M.extract()` writes decrypted data to disk | an MP4 or HTML must become a real file before `native.newVideo` / `webView:request` can open it |
+| `read("*a")` in a single pass: ~200 MB unencrypted, ~100 MB encrypted per file | fine for 34 MB, out of scope for the 200 MB ceiling (`N-14`), useless for 1 GB (`RD-1`) |
+| `aes-256-cbc` called as `cipher:encrypt(data, key)` with no IV/salt argument | deterministic for a given key unless the caller supplies an IV — verify in the spike before trusting it |
+| benchmark: 1.6 GB / 18 383 files → +1.5 MB overhead, 0.2 s load (no debug) | the container itself is cheap; the cost is the decrypt-and-write |
+
+### Fit for this feature
+
+| goal (`DESIGN` §13) | does BinaryArchive help? |
+| ------------------- | ------------------------ |
+| hide the **bundled baseline** (free latest mp4/html) from casual browsing / reposting | **yes** — it is exactly the "assets without a plain file in the bundle" use case, and the free tier has no entitlement to leak |
+| keep **paid** mp4 out of plaintext on disk while playing | **no** — video needs a file; `extract()` writes plaintext; a determined user copies it during the window |
+| same for the paid HTML | **partly** — a local decrypting HTTP server would avoid a plaintext file, but adds a server dependency for one page |
+| per-user protection (a leaked archive is useless to others) | **only if** the key becomes per-install and server-minted — that is our code, not the module's |
+| survive a copied file | **no**; watermarking (`RD-4`) is the only mechanism that does |
+
+So: the module is a good **container**, and a weak **protection**. It solves the free-tier problem
+cheaply and the paid-tier problem only as one component of a scheme we would have to design anyway.
+
+### Recommendation — split it in two
+
+| id | scope | value | effort |
+| -- | ----- | ----- | ------ |
+| **RD-9a** | archive + AES the **bundled baseline** and any future in-app media, so the shipped mp4/html is not a plain file | real, immediate, no entitlement or server work: the free tier stops being copy-paste-able out of the `.app`/APK | 2 |
+| **RD-9b** | paid content at rest: the **ciphertext stays durable in `journeys/<id>/`** (Application Support, `R-62`) so nothing is downloaded twice; only the decrypted playback copy goes to `system.CachesDirectory` and is deleted on close; key minted per install (bound to the activation, `§9.7`) rather than a constant | raises "copy the file" to "copy it while it plays", stops a shared archive working for anyone else, and keeps the re-download guarantee intact | 5–7 (key provisioning, deletion policy on crash, ciphertext hashes) |
+
+For RD-9b, BinaryArchive is a *candidate*, not a dependency: we would use only its container and
+key API for two file types, at a 100 MB per-file ceiling. A ~150-line chunked-AES reader of our own
+would also support `RD-1` sizes and keep the FSM's per-file commit — decide in the spike.
+
+Either way, neither is DRM. `DESIGN` §13 keeps saying so: the achievable goals are no enumeration,
+attribution, and short-lived URLs.
+
+### Spike S-O-3 (½ day, only if `RD-9a` or `RD-9b` is scheduled)
+
+*Archive the fixture's `journey.mp4` + `journey.html` with AES, `load()` + `extract()` into
+`system.CachesDirectory`, then `native.newVideo` and `webView:request` from there.*
+
+**Pass**: both play, decrypt+write adds < 2 s for 34 MB, the plaintext file is gone after close **and
+absent after a relaunch**, the ciphertext is still in Application Support (so no re-download), and
+the same archive on a second install with a different key fails to decrypt.
+
+**Fail/stop conditions**: extraction is unavoidable *and* deletion cannot be made reliable (a crash
+mid-play leaves plaintext); the added latency on a mid-range Android device exceeds ~3 s; or the
+IV/salt question cannot be answered, in which case encryption is a byte-scrambler and `RD-9a` alone
+is worth doing.
+
+---
+
+## 5. How the three layers would compose
 
 | layer | owns | may not |
 | ----- | ---- | ------- |
@@ -311,7 +374,7 @@ exists (the archive list), where BT would add a layer to a flow that does not ex
 
 ---
 
-## 5. Decisions this backlog does not make
+## 6. Decisions this backlog does not make
 
 | id | question | default until decided |
 | -- | -------- | ---------------------- |

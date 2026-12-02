@@ -45,6 +45,9 @@ This feature turns that single page into a **paid archive**:
 ### 2.2 Out of scope (v1)
 
 * Streaming playback straight from the network (`native.newVideo` + `media.RemoteSource`).
+* DRM and encryption at rest: evaluated as roadmap `RD-9` (`JOURNEY-STORE-OPTIONS.md` §4), not v1.
+  Platform reality: a file must exist on disk to play, so "protection" is a shorter window, not a
+  lock.
 * Accounts, cross-device sync of *downloads*, server-side user library.
 * Subscriptions, consumables, bundles, per-journey purchases.
 * Android public release (blocked — see `C-6`); the code path exists but is not shipped.
@@ -117,13 +120,13 @@ unlocks and the list is shown again.
 
 ### US-5 — Download one journey
 Given an unlocked archive, when the reader taps **GET** on a journey, then that journey's
-`meta.json`, `journey.html`, `journey.mp4` (and thumbnail if present) are downloaded
-**sequentially, one journey at a time**, with visible progress, and the card becomes **PLAY**
-when done.
+`meta.json`, `journey.html` and `journey.mp4` are downloaded **sequentially, one journey at a
+time**, with visible progress, and the card becomes **PLAY** when done. (Its artwork was already
+cached at catalog sync — thumbnails are public and never part of a download, `R-54`.)
 
-**AC** byte counts match the catalog; the files appear under
-`APP_SUPPORT/journeys/<date>/`; the index records `status = "complete"`; a second GET while one
-is running is queued or refused with a clear message, never run in parallel.
+**AC** byte counts match the catalog; the files appear under `APP_SUPPORT/journeys/<id>/`; the
+index records `status = "complete"`; a second GET while one is running is queued or refused with a
+clear message, never run in parallel.
 
 ### US-6 — View a downloaded journey
 Given a downloaded journey, when the reader taps **PLAY**, then the story (HTML) opens
@@ -188,7 +191,7 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 | id | pri | requirement |
 | -- | --- | ----------- |
 | R-8 | M | Each journey SHALL live in its own folder **named from `meta.id`** under `APP_SUPPORT/journeys/`. `id` equals `date` (`YYYY-MM-DD`) unless `R-11` forced a suffix, so the normal case is still a date-named folder. |
-| R-9 | M | A folder SHALL use fixed file names: `meta.json` and `journey.html` **required**, `journey.mp4` and `thumb.jpg` **optional** (a text-only journey is a valid journey). An entry is `complete` only when its required roles are present and verified. |
+| R-9 | M | A journey folder SHALL use fixed file names: `meta.json` and `journey.html` **required**, `journey.mp4` **optional** (a text-only journey is a valid journey). Thumbnails SHALL NOT live in the journey folder (`R-54`). An entry is `complete` only when its required roles are present and verified. |
 | R-10 | M | Downloads SHALL be staged under a non-playable name (Temporary Directory, or `<file>.part` inside the journey folder when the two are on different volumes) and renamed into place only after verification, so a journey folder is either absent, partial-but-recorded, or complete. |
 | R-11 | M | Two journeys with the same date SHALL NOT share a folder. A collision SHALL be resolved as `<date>-2`, `<date>-3` and recorded in `meta.id`; the app keys everything by `id`, never by date alone. |
 | R-12 | S | The reader SHALL be able to delete a downloaded journey (freeing its bytes) without touching the bundled baseline. |
@@ -203,7 +206,7 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 | R-16 | M | Download progress SHALL be observable per journey (percent, bytes) and per file, throttled to at most one UI update per ~100 ms. |
 | R-17 | S | The reader SHALL be able to cancel an in-flight download; the partial state SHALL be discarded and recorded as `pending`. |
 | R-18 | S | A disk-full failure SHALL be surfaced as its own message (`Not enough space`), distinct from network and integrity failures, and the entry SHALL remain retryable. A pre-flight free-space check is NOT required: Solar2D exposes no free-space API. |
-| R-19 | M | Every download attempt SHALL log one line: `[journey] dl id=<id> role=<meta|html|mp4|thumb> status=<n> bytes=<got>/<want> ms=<n> result=<ok|retry|fail>` plus a final `[journey] dl id=<id> result=<complete|failed> reason=<…>`. |
+| R-19 | M | Every download attempt SHALL log one line: `[journey] dl id=<id> role=<meta|html|mp4|thumb> status=<n> bytes=<got>/<want> ms=<n> result=<ok|retry|fail>` plus a final `[journey] dl id=<id> result=<complete|failed> reason=<…>`. `role=thumb` logs the public art cache fetch (`R-54`), which never affects an entry's `status`. |
 
 ### 6.4 Latest binding
 
@@ -249,19 +252,20 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 | R-42 | S | A purchase that the store reports but that fails local persistence SHALL still unlock the running app and log loudly (never "paid but locked in the same session"). |
 | R-43 | C | The paywall SHOULD show the store's localized price when available, otherwise a neutral label. |
 | R-48 | M | Entitlement SHALL be granted and revoked through the catalogue's `onPurchase` / `onRefund` hooks into one inventory item, so purchase, restore and refund all land on the same gate with no separate bookkeeping. |
+| R-49 | S | Any base-directory switch performed for a page SHALL set the base dir and every asset prefix together, SHALL be scoped to that page, and SHALL be restored afterwards, so a later page cannot inherit the wrong one. |
+| R-50 | M | Media SHALL fail closed: a request without a valid, short-lived, journey-scoped token SHALL be refused (403), and the bucket SHALL NOT be publicly readable. Open media SHALL be possible only behind an explicit development flag that is never set in a deployed Worker. |
 | R-51 | M | The entitlement gate SHALL be provider-agnostic: one entitlement id and one media token regardless of whether the proof came from Apple, Google or Polar; only the provider module and the `/v1/entitlement/<provider>` endpoint SHALL differ. |
 | R-52 | S | On builds with no app store (macOS direct, Windows, web) the app SHALL entitle through a Polar license key with per-install activation, offline grace, deactivation, and a visible state (`expired` / `revoked` / `usage exceeded`) rather than a bare boolean. |
 | R-53 | M | `index.json` SHALL NOT contain a license key, receipt, JWS or download token. Only the provider name, state, activation id and timestamps are recorded there; the key itself lives only in the provider's own HMAC-wrapped file (`polar_activation.json`). |
-| R-54 | M | Thumbnails SHALL be served from a public path outside the paid bundle, so a locked list can show artwork without a token and without weakening the media gate. |
+| R-54 | M | Thumbnails SHALL be served from a public path outside the paid bundle (`/v1/thumbs/<id>.jpg`) and cached by the client at `APP_SUPPORT/thumbs/<id>.jpg`, fetched best-effort on catalog sync for every entry (locked included), never inside a journey folder and never part of a download's `status`. |
 | R-55 | M | The catalog SHALL be authoritative for listing: an entry missing from the catalog is hidden from the archive (not deleted from disk, and never auto-re-downloaded). |
 | R-56 | S | The client SHALL tolerate a newer catalog: unknown fields and unknown file roles are ignored, and a catalog whose `schemaVersion` is newer than supported is still listed (without downloading) rather than discarded. |
 | R-57 | M | Downloads SHALL honour a published size cap (`N-14`): an entry above it SHALL be shown but marked unavailable with an explanation, never partially downloaded. |
 | R-58 | S | An interrupted download SHALL resume from the bytes already on disk when the server supports ranges (`Range` + `If-Range`), rather than restarting at zero; a changed object SHALL restart cleanly. |
 | R-59 | M | Entry state changes SHALL be driven by one explicit transition table with a pure, testable transition function; an illegal transition SHALL be logged and dropped, never applied. The table is the persisted ledger, not the work driver. |
-| R-61 | M | A journey SHALL be charged to a user **at most once**, ever: re-download, delete-then-refetch, reinstall and device change SHALL never cost the user again. |
 | R-60 | M | The download work itself SHALL be expressed as data — ordered roles, retry with backoff, best-effort optional roles — driven by events (network completion, retry timer, boot/resume), never by a per-frame loop; an action that stalls SHALL be timed out by a watchdog and handed to the retry policy. |
-| R-49 | S | Any base-directory switch performed for a page SHALL set the base dir and every asset prefix together, SHALL be scoped to that page, and SHALL be restored afterwards, so a later page cannot inherit the wrong one. |
-| R-50 | M | Media SHALL fail closed: a request without a valid, short-lived, journey-scoped token SHALL be refused (403), and the bucket SHALL NOT be publicly readable. Open media SHALL be possible only behind an explicit development flag that is never set in a deployed Worker. |
+| R-61 | M | A journey SHALL be charged to a user **at most once**, ever: re-download, delete-then-refetch, reinstall and device change SHALL never cost the user again. |
+| R-62 | M | Downloaded bytes SHALL be stored durably in Application Support and SHALL NOT live in a purgeable cache; only reconstructible intermediates (a decrypted playback copy, a re-fetchable large artifact) may use the caches directory, and `system.DocumentsDirectory` SHALL NEVER hold paid content. |
 
 ### 6.8 Dev / test affordances
 
@@ -310,7 +314,7 @@ These are not preferences; they shape the design.
 | C-5 | `onInit` runs before `UI.sceneGroup` exists; UI must be built in `didShow`, deferred one frame. | §8 |
 | C-6 | `iap_badger` v18 calls `require("plugin.google.iap.billing.v2")` on Android, but Google requires Play Billing Library ≥ 7 since 2025-08-31. | `iap_badger.lua:1666-1680`; Google deprecation FAQ |
 | C-7 | `crypto.digest` hashes a whole string only — no streaming/file API. | `lua_definitions/crypto.lua` |
-| C-8 | `network.download` has no Range support; an interrupted file is retried from zero. | Solar2D network docs |
+| C-8 | `network.download` cannot resume — an interrupted file restarts at zero unless the client uses `network.request` with a `Range` header (that is what `R-58` does). | Solar2D network docs, `GET-value` of the resume spike |
 | C-9 | `display.captureScreen` does not capture native views, so visual evidence must be OS-level screenshots. | `KNOWN-ISSUES.md` §10 |
 | C-10 | A downloaded latest replaces the page content only on the next page build (no in-place reload). | `KNOWN-ISSUES.md` §9 |
 | C-11 | The bundled baseline is 1.6 MB HTML + 33.7 MB MP4; the archive will be larger, so storage policy matters. | `assets/www`, `assets/videos` |
@@ -324,7 +328,8 @@ These are not preferences; they shape the design.
 * A-1 The journey HTML is **self-contained** (inline CSS/JS, `data:` images), so it renders from
   `file://` with no network. Verified for the shipped baseline (`<title>The first page stops
   being a promise</title>`, no external `<script src>`/`<link href>`).
-* A-2 The MP4 is H.264/AAC and plays through `native.newVideo`.
+* A-2 The MP4 is H.264 in an MP4 container and plays through `native.newVideo`; audio is optional
+  (the journey clips are typically silent).
 * A-3 Journeys are immutable once published; a correction is published as a new id.
 * A-4 The publisher runs the existing journey-report pipeline; this feature only packages and
   serves its output.
@@ -354,8 +359,8 @@ Recommendations are the default the design assumes; a "no" changes the design se
 | OQ-11 | Which providers does v1 actually ship? | **Polar (web / macOS direct / Windows) + Apple (iOS)**; Google when Android ships. Polar is the MoR for direct builds only — not inside an App Store or Play listing | `DESIGN` §9.7 |
 | OQ-12 | Take the iOS "reader app / US external link" route so Polar can be used there too? | No for v1: Apple IAP on iOS. The route exists (books/audio/video reader apps; US storefront links post-*Epic*) but it is an App Review negotiation, not a config flag | `DESIGN` §9.7, `RS-12` |
 | OQ-13 | UI state layer: explicit `journey.on` + `list()`, or **nanostores** derived stores? | **decided: nanostores for the archive grid** (`DESIGN` §7.3) — the editor already feeds its tables this way, so it is proven in this lineage; the downloader and FSM keep explicit state. Conditions: vendor the copy + `setTimeout` shim, derived-init canary at boot, leak test per `RD-6` | `JOURNEY-STORE-OPTIONS.md` §1, `DESIGN` §7.3 |
-| OQ-15 | Monetization model | **DECIDED 2026-12-01: single non-consumable unlock for v1** (`DESIGN` §9.8, `AD-15`) — covers all archived journeys and those published later, on every device; no ledger. Credits are out (`R-61`); per-journey products / season pass remain possible later behind `entitled(id)` | `DESIGN` §9.8 |
 | OQ-14 | Is there a guided multi-journey flow ("fetch everything", with consent/space/network branches)? | no flow in v1, therefore no BehaviorTree. Revisit only if that flow is asked for | `JOURNEY-STORE-OPTIONS.md` §2, `RD-7` |
+| OQ-15 | Monetization model | **DECIDED 2026-12-01: single non-consumable unlock for v1** (`DESIGN` §9.8, `AD-15`) — covers all archived journeys and those published later, on every device; no ledger. Credits are out (`R-61`); per-journey products / season pass remain possible later behind `entitled(id)` | `DESIGN` §9.8 |
 
 ---
 
@@ -364,9 +369,9 @@ Recommendations are the default the design assumes; a "no" changes the design se
 1. `US-1 … US-10` pass on the iOS Simulator with a real device build for US-3/US-4.
 2. A buyer can: sync catalog → unlock → download → view HTML → view MP4 → close → rotate →
    reopen offline, on a fresh install, without restarting.
-3. A non-buyer sees the paywall, can cancel, and remains locked; a previous buyer can restore;
-   a refund (if `OQ-2` puts receipts on the server, or a store-reported refund locally) relocks
-the archive while leaving already-downloaded files on disk.
+3. A non-buyer sees the paywall, can cancel, and remains locked; a previous buyer can restore; a
+   refund (store-reported locally, or via `OQ-2`'s server path) relocks the archive while leaving
+   already-downloaded files on disk.
 4. Killing the app mid-download leaves `index.json` truthful and no playable partial file.
 5. `index.json` and `app support/journeys/` match: every `complete` entry has all files; every
    folder has an entry.

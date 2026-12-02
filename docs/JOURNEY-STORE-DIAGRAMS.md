@@ -21,7 +21,7 @@ requirements are checked against.
 | 2 | deployment | what runs where, and which hop holds the credential (`§12.1`) |
 | 3 | boot sequence | what happens before the first frame (`§5.3`) |
 | 4 | entitlement → token → download | the provider-agnostic path (`§9.7`, `§11.4`) |
-| 5 | download state machine | every legal transition, and where the index is written (`§10.1`) |
+| 5 | download entry ledger | every legal transition, and where the index is written (`§10.1`) |
 | 6 | entitlement state machine | Polar's states, including the ones users ask about (`§9.7`) |
 | 7 | latest resolution | which file the latest page actually opens (`§6.3`, R-20) |
 | 8 | archive tap routing | one tap, all branches (`§7.4`) |
@@ -327,7 +327,7 @@ path: that separation is what makes the provider swap a one-file change (`AD-13`
 
 ---
 
-## 5. Download state machine
+## 5. Download entry ledger (the state machine the UI reads)
 
 ```mermaid
 stateDiagram-v2

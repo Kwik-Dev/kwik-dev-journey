@@ -22,7 +22,7 @@ final**: it fixes names, ordering and data, which is what later phases must not 
  │   journey.html           ├───────►│   journeys/<id>/meta.json              │
  │   journey.mp4            │        │   journeys/<id>/journey.html           │
  │   thumb.jpg              │        │   journeys/<id>/journey.mp4            │
- │  → meta.json             │        │   journeys/<id>/thumb.jpg              │
+ │  → meta.json             │        │   thumbs/<id>.jpg  (PUBLIC, R-54)      │
  │  → catalog.json          │        └──────────────▲─────────────────────────┘
  └──────────────────────────┘                       │ binding
                                         ┌───────────┴────────────┐
@@ -119,9 +119,10 @@ Measured in the Simulator (Solar2D 3.0.0 build 2026.3736):
       meta.json
       journey.html
       journey.mp4
-      thumb.jpg
     2026-11-24/
       …
+  thumbs/
+    2026-12-01.jpg                       ← public art cache, token-free (R-54)
 ```
 
 Rules:
@@ -136,8 +137,36 @@ Rules:
 * The bundle (`system.ResourceDirectory`) is read-only; the latest override never touches it
   (`R-21`).
 
-Storage footprint (v1): baseline 35 MB in the bundle, downloads ≤ 500 MB (`N-4`). Delete removes
-the journey folder plus the index entry (`R-12`).
+#### Which directory, and why (`R-62`)
+
+Four writable places exist in Solar2D and only one of them is right for paid content:
+
+| directory | purgeable by the OS | backed up (iOS) | used for |
+| --------- | ------------------- | --------------- | -------- |
+| `system.ResourceDirectory` | no (read-only) | n/a — in the bundle | the bundled baseline only (`R-21`) |
+| **`system.ApplicationSupportDirectory`** | **no** | **yes** | **the durable copy of everything downloaded** — `journeys/<id>/`, `index.json`, `thumbs/`, `journey_store.txt` |
+| `system.CachesDirectory` | **yes, any time** | no | only reconstructible intermediates: `RD-9b`'s decrypted playback copy, `RD-1`'s re-fetchable large artifacts |
+| `system.TemporaryDirectory` | yes | no | staging a download before its atomic rename (`R-10`) |
+
+The rule that follows, and the answer to "do we keep it so we do not download again":
+
+* **the downloaded bytes are durable and stay durable** — a `complete` entry lives in Application
+  Support until the *user* deletes it (`R-12`) or it is found corrupt. A purgeable cache is never
+  the home of something the user paid to fetch; "it vanished, download it again" is a bug from the
+  reader's point of view, and on cellular it is a data charge we caused.
+* **only a derivable copy may live in Caches** — the transient plaintext of `RD-9b`, or a large
+  artifact that is explicitly re-fetchable (`RD-1`). Both are recreated on demand and neither is
+  recorded as `complete`.
+* **never `system.DocumentsDirectory`** — on iOS that is visible in the Files app; paying content
+  must not appear there.
+
+With `RD-9b` the same journey therefore occupies two places at different times: the ciphertext in
+`journeys/<id>/` (durable, counted against `N-4`) and a decrypted copy in `CachesDirectory` that
+exists only while it plays (≈ +34 MB transiently, deleted on close and swept on boot). The
+storage budget must be read as "durable bytes", not "peak bytes".
+
+Storage footprint (v1): baseline 35 MB in the bundle, downloads ≤ 500 MB durable (`N-4`). Delete
+removes the journey folder plus the index entry (`R-12`), and the cache copy if one is open.
 
 **Prior art.** Kwik 4 (`kwik4tmplt/components/store/downloadManagerV2.lua:290-355`) unpacks a
 downloaded book as `ApplicationSupport/<book><version>/{images,videos,sprites,particles,WWW,
@@ -256,12 +285,15 @@ is marked `stale`.
       "files": {
         "meta":  { "name": "meta.json",    "bytes": 512,     "sha256": "…", "verified": true },
         "html":  { "name": "journey.html", "bytes": 1687067, "sha256": "…", "verified": true },
-        "mp4":   { "name": "journey.mp4",  "bytes": 33745669,"sha256": "…", "verified": false },
-        "thumb": { "name": "thumb.jpg",    "bytes": 24123,   "sha256": "…", "verified": true }
+        "mp4":   { "name": "journey.mp4",  "bytes": 33745669,"sha256": "…", "verified": false }
       },
       "downloadedAt": "2026-12-01T09:14:55Z",
       "lastError": null
     }
+  },
+  "thumbs": {
+    "2026-12-01": { "name": "2026-12-01.jpg", "bytes": 24123, "sha256": "…",
+                    "fetchedAt": "2026-12-01T09:11:41Z" }
   },
   "ui": { "lastOpened": "2026-11-24", "lastKind": "html" }
 }
@@ -272,6 +304,10 @@ is marked `stale`.
   (`R-5`).
 * `status ∈ {pending, downloading, partial, complete, failed, stale}`. `complete` requires every
   mandatory role present with matching `bytes` (`R-14`).
+* `thumbs` is a separate, **public** cache (`R-54`): fetched best-effort on catalog sync for every
+  entry, locked ones included, stored at `APP_SUPPORT/thumbs/<id>.jpg`. It is never inside a journey
+  folder, never part of `status`, and losing it costs only the artwork — the card falls back to a
+  date block (`R-29`).
 * `verified` is per file: `true` = size checked **and** sha256 checked; `false` = size only
   (`N-2`; see §10.3 for why the MP4 may be size-only).
 * Unknown `schemaVersion` → read-only mode: the app still lists and opens what it can, refuses
@@ -645,7 +681,7 @@ removes it on hide — the classic double-listener bug in a Kwik page switch.
   latest = true, free = true,
   state = "locked"|"available"|"queued"|"downloading"|"failed"|"complete"|"stale",
   progress = 0..1, bytes = 33745669, downloadedBytes = 0,
-  thumbPath = "journeys/2026-12-01/thumb.jpg" | nil,
+  thumbPath = "thumbs/2026-12-01.jpg" | nil,     -- public cache, not the paid bundle (R-54)
   error = nil | "network" | "space" | "corrupt" | "unavailable" }
 ```
 
@@ -703,7 +739,7 @@ end)
 Same shape here, with one deliberate difference — **two store granularities**, because our data
 changes at two very different rates:
 
-| store | holds | changes when | subscriber action |
+| store (`N-15`: one source, no page rebuild) | holds | changes when | subscriber action |
 | ----- | ----- | ------------ | ----------------- |
 | `rows$` (derived from `catalog$`, `downloads$`, `entitled$`) | the array from §7.2 | a lifecycle transition (available→downloading→complete, entitlement, catalog sync) | destroy + re-render the grid (the editor's pattern) |
 | `progress$` (`createMap`, keyed by journey id) | `0..1` for the entry in flight | 10× a second while downloading | move **one** card's bar and label in place; no re-render |
@@ -1028,7 +1064,7 @@ façade is the only place that changes; nothing outside it may call `iap_badger`
 
 ### 9.7 Entitlement providers — Apple, Google, Polar (and the web build)
 
-"Verify a signed proof, then mint our token" is provider-agnostic. Apple's JWS is one proof of
+"Verify a signed proof, then mint our token" is provider-agnostic (`R-51`). Apple's JWS is one proof of
 three; the media gate of §11.4 never learns which one was used.
 
 | build | store rules | provider |
@@ -1190,8 +1226,10 @@ are identical to the desktop app; only the proof differs.
 ```
 
 * One active journey, FIFO queue; further `download()` calls append (`R-13`).
-* One file at a time inside a journey, order: `meta` → `html` → `mp4` → `thumb`
-  (meta first so even a failed journey is self-describing on disk).
+* One file at a time inside a journey, order: `meta` → `html` → `mp4`
+  (meta first so even a failed journey is self-describing on disk). Thumbnails are not journey
+  files: they are fetched best-effort during catalog sync into `thumbs/` (`R-54`), independent of
+  entitlement and of any download.
 * Each file: stage in `TemporaryDirectory` → verify → rename into the journey folder → update
   the index (so a crash between files leaves an accurate `partial` record).
 
@@ -1210,7 +1248,7 @@ tmpName, system.TemporaryDirectory)`. `os.time()` is appended to the URL as a ca
 when the response is a known CDN-cached object that must not be reused (never for `catalog.json`,
 where the ETag matters).
 
-**Timeout semantics matter for large files.** `network.download` is documented as a wrapper over
+**Timeout semantics matter for large files** (`C-13`). `network.download` is documented as a wrapper over
 `network.request` with `params.response`, and its `params.timeout` *defaults to 30 s*
 (`lua_definitions/network.lua:45`). On iOS that maps to the URL session's *idle* interval, not a
 total transfer budget, so a steady 34 MB transfer is fine while a 30 s stall aborts it. Two rules
@@ -1292,7 +1330,7 @@ There are two ways to "divide a big file", and only one of them is cheap:
 | wins | resume, small retries, timeout immunity, survives suspension | the same **plus** per-part integrity (≤ 8 MB hashes) and parallel streams |
 | needed when | any file where restarting from 0 hurts — i.e. today's 34 MB | > ~200 MB, or per-part integrity is required |
 
-**A is the 80 % answer, and it needs no schema change.** The Worker already passes R2's `Range`
+**A is the 80 % answer, and it needs no schema change** (`R-58`). The Worker already passes R2's `Range`
 through, so the client can ask for `bytes=<downloaded>-` after a failure and append:
 
 ```lua
@@ -1406,8 +1444,8 @@ removes the "the diagram is stale" class of bug entirely.
 
 ### 10.9 The procedure is a behavior tree
 
-The imperative downloader (`for role in roles do fetch; verify; commit end`, with retry and a
-best-effort thumbnail) is the part a tree expresses better. Same run, as data:
+The imperative downloader (`for role in roles do fetch; verify; commit end`, with retry) is the
+part a tree expresses better (`R-60`). Same run, as data:
 
 ```lua
 -- custom/journey/flow/download.lua
@@ -1425,8 +1463,6 @@ return FALLBACK{
           CONDITION("sha256_ok_when_small"),
           ACTION("commit_and_record"),      -- os.rename + index record
         }},
-      BEST_EFFORT{ child = FOR_EACH_ROLE{ roles = {"thumb"}, child = SEQUENCE{
-        ACTION("fetch_from_offset"), ACTION("commit_and_record") }}},
       ACTION("mark_complete"),
     }},
 }
@@ -1484,7 +1520,7 @@ would mean modelling a machine that already exists on someone else's server.
 | GET | `/v1/journeys/:id/meta.json` | file | |
 | GET | `/v1/journeys/:id/journey.html` | file | `text/html; charset=utf-8` |
 | GET | `/v1/journeys/:id/journey.mp4` | file | `Accept-Ranges: bytes`, 206 on Range |
-| GET | `/v1/journeys/:id/thumb.jpg` | file | |
+| GET | `/v1/thumbs/:id.jpg` | file | **public** (no token), `image/jpeg` (`R-54`) |
 | HEAD | any of the above | headers only | same `Content-Length`/`ETag` |
 | POST | `/v1/entitlement` | `{ token, expiresAt }` | phase 2 only (§13) |
 
@@ -1584,9 +1620,10 @@ the whole reason `remote.lua` builds URLs from `catalog.files[role].path`.
 
 ### 11.6 No zip — deliberately
 
-A downloadable is **four plain files**, not an archive: `meta.json`, `journey.html`,
-`journey.mp4` (+ optional `thumb.jpg`), each fetched with its own `Content-Length`, `ETag` and
-progress callback.
+A downloadable is **three plain files**, not an archive: `meta.json`, `journey.html`,
+`journey.mp4`, each fetched with its own `Content-Length`, `ETag` and progress callback. The
+thumbnail is a fourth file but a different kind of object — public art cached at sync (`R-54`),
+not part of the paid bundle.
 
 The Kwik bookstore does the opposite — BookServer zips page assets to `p<page>/<asset>.zip`
 (`BookServer/compress_assets`) and `downloadManager` unpacks them with `plugin.zip` — because a
@@ -1631,7 +1668,9 @@ Steps per run:
 6. Upsert this entry in `catalog.json`, set `latest` to the greatest date, validate that
    `latest` exists, sort descending.
 7. Upload with `rclone copy` or `wrangler r2 object put`; media paths are immutable
-   (`--if-none-match` / no-clobber), `catalog.json` is the only mutable object.
+   (`--if-none-match` / no-clobber), `catalog.json` is the only mutable object. Media go to
+   `journeys/<id>/…`; the thumbnail goes to `thumbs/<id>.jpg`, which is the one public prefix
+   (`R-54`) and therefore the one prefix a cache may hold for a long time.
 
 CI gate: `--check` runs on every PR that touches `out/` or the script, plus a Worker test that
 serves the fixture catalog and asserts headers/304/Range.
@@ -1710,6 +1749,11 @@ archive earns. The achievable goal is narrower and worth stating plainly:
 
 If redistribution ever becomes a real problem, the honest answers are per-install watermarking
 (a server-side transcode that stamps the fetch) or accepting it — not client-side DRM.
+
+Encryption at rest (`RD-9`, assessed in `JOURNEY-STORE-OPTIONS.md` §4) does not change this model:
+`native.newVideo` and `webView:request` both need a real file, so a decrypted copy exists on disk
+while it plays. It shortens the window and stops a shared archive from working for another install;
+it does not stop a determined user, and it must not be described to a buyer as if it did.
 
 **Review exposure.** Selling an IAP that gates content which is freely downloadable is exactly
 the shape App Store Review Guideline 3.1.1 rejects: the purchase must actually unlock something.
@@ -1804,8 +1848,8 @@ The fixture journey (R-46): 12 KB HTML with the same self-contained shape and a 
 | AD-11 | Entitlement gate reads an inventory item (`unlock_journey_archive`) written by the catalogue's `onPurchase`/`onRefund` hooks | read the product id directly, as the Kwik 5 bookstore does | one line grants on purchase *and* restore and revokes on refund (`R-48`), and the inventory never stores a real store identifier. Precedent: `kwik4tmplt/components/store/model.lua` |
 | AD-12 | Base-dir switch is `sourceMode = "layers"` by default, `"page"` kept as a measured fallback | Kwik 4's global `_K.systemDir` flip only | a page-wide flip is all-or-nothing across every layer class and needs a restore nobody in Kwik 4 had to write; the per-layer switch touches exactly the two native slots (§6.3) |
 | AD-13 | One entitlement id + one media token, many providers behind `providers/` | iap_badger only, or a provider per build flavour | Apple, Google and Polar produce different proofs, but the *gate* is the same; and `iap_badger` refuses on desktop builds where there is no store at all (§9.7) |
-| AD-15 | One non-consumable unlock ("the archive", incl. future journeys) for v1 | credits, per-journey products, a season pass, a subscription | restores through the store with zero server state, and satisfies `R-61` (charged at most once) by construction. Credits need a balance ledger (`RD-8`) and make the token scope stateful; per-item revenue remains available later through the `entitled(id)` seam (`§9.8`) |
 | AD-14 | Polar is the MoR for direct builds and the web viewer, never inside an App Store or Play listing | "Polar everywhere" | store rules mandate their own billing for in-app digital goods; the reader-app / US-link routes are review negotiations, not switches (§9.7, `OQ-12`) |
+| AD-15 | One non-consumable unlock ("the archive", incl. future journeys) for v1 | credits, per-journey products, a season pass, a subscription | restores through the store with zero server state, and satisfies `R-61` (charged at most once) by construction. Credits need a balance ledger (`RD-8`) and make the token scope stateful; per-item revenue remains available later through the `entitled(id)` seam (`§9.8`) |
 
 ---
 

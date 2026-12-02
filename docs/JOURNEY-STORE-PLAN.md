@@ -160,13 +160,13 @@ No UI yet; everything observable from the log and `index.json`.
 | T-2.1 | `config.lua` (endpoints per env, product ids, limits) + `paths.lua` (APP_SUPPORT, mkdir, rename, size, temp names) | `custom/journey/{config,paths}.lua` | `paths` runs headless; a rename of a temp file into `journeys/<id>/` succeeds on the Simulator |
 | T-2.2 | `index_json.lua`: load (pcall), atomic save, quarantine, reconcile, schema guard | `custom/journey/index_json.lua` | corrupt file is moved to `index.json.bad` and rebuilt from folders; save survives a kill (checked by hand) |
 | T-2.3 | `catalog.lua`: merge, latest id, staleness, view-model rows | `custom/journey/catalog.lua` | unit tests: empty, one entry, duplicate date, newer latest, stale entry |
-| T-2.4 | `remote.lua`: catalog GET with `If-None-Match`, per-file download with status/bytes/progress | `custom/journey/remote.lua` | against the dev server: 200 then 304; a 404 yields `kind="http"`; progress fires |
+| T-2.4 | `remote.lua`: catalog GET with `If-None-Match`, per-file download with status/bytes/progress, best-effort public thumbnail fetch into `thumbs/` (`R-54`) | `custom/journey/remote.lua`, `custom/journey/stores.lua` | against the dev server: 200 then 304; a 404 yields `kind="http"`; progress fires; thumbs appear for locked entries too, and a missing thumb leaves the card on its date block |
 | T-2.5 | `entitlement.lua` façade + `providers/apple.lua`: iap_badger init, purchase, restore, price; catalogue `onPurchase`/`onRefund` hooks into `unlock_journey_archive`; index cache sync | `custom/journey/entitlement.lua`, `custom/journey/providers/apple.lua` | S-0.4 repeated through the façade; calling the refund hook by hand relocks the UI without a restart; `iap.getInventoryValue("unlock_journey_archive")` is the only Apple gate read (`R-48`) |
 | T-2.5b | `providers/polar.lua`: port `kwik5-siteground/Solar2D/license_manager.lua` (activate / validate / deactivate / `OFFLINE_GRACE` / HMAC-bound activation file), plus state → paywall copy | `custom/journey/providers/polar.lua` | sandbox `https://sandbox-api.polar.sh`: activate → GRANTED → relaunch → GRANTED; pull the network → OFFLINE_GRACE for `graceDays`; copy the activation file to another device ID → fails closed (`R-52`) |
 | T-2.5c | Provider selection by `system.getInfo("targetAppStore")` (`apple` / `google|amazon` / else `polar`), and one entitlement id across all three | `custom/journey/entitlement.lua` | a desktop build with no store never touches `iap_badger`; the archive renders the same rows whichever provider is active (`R-51`) |
-| T-2.8 | Environment targets: `custom/config/env/{dev,stage,prod}.lua` + `config.lua` selection, boot assertions (target match, insecure http refused, `mockEntitled` refused in prod), dev run against `python3 -m http.server` | `custom/config/env/`, `custom/journey/config.lua`, `main.lua` | a dev run logs `env=dev mediaToken=false`; a stage table pasted into `prod.lua` fails at boot; the app lists and downloads from the static server with no Cloudflare account |
-| T-2.7 | Vendor nanostores (`lua_modules/` is gitignored) + `setTimeout` shim + `getValue` canary at boot | `custom/journey/vendor/nanostores/`, `custom/journey.lua` | `require("custom.journey.vendor.nanostores")` works on a clean clone; a derived store created from two fresh stores recomputes without error; removing the shim makes the canary fail loudly |
 | T-2.6 | `custom/journey.lua` façade + `boot()` wiring in `main.lua` | façade + `main.lua` | launch logs `[journey] boot …`; catalog sync updates `index.json` with no UI change |
+| T-2.7 | Vendor nanostores (`lua_modules/` is gitignored) + `setTimeout` shim + `getValue` canary at boot | `custom/journey/vendor/nanostores/`, `custom/journey.lua` | `require("custom.journey.vendor.nanostores")` works on a clean clone; a derived store created from two fresh stores recomputes without error; removing the shim makes the canary fail loudly |
+| T-2.8 | Environment targets: `custom/config/env/{dev,stage,prod}.lua` + `config.lua` selection, boot assertions (target match, insecure http refused, `mockEntitled` refused in prod), dev run against `python3 -m http.server` | `custom/config/env/`, `custom/journey/config.lua`, `main.lua` | a dev run logs `env=dev mediaToken=false`; a stage table pasted into `prod.lua` fails at boot; the app lists and downloads from the static server with no Cloudflare account |
 
 **Gate 2**: launch → `[journey] boot schema=1 entries=0 entitled=false catalog=fetched
 journeys=1`; `index.json` on disk matches the design §4.3; corrupting the file and relaunching
@@ -179,14 +179,14 @@ self-heals.
 | id | task | files | acceptance |
 | -- | ---- | ----- | ---------- |
 | T-3.1 | State machine + FIFO queue, one journey at a time | `downloader.lua` | two `download()` calls run in sequence, log proves it (`R-13`) |
-| T-3.2 | Stage → verify (status/bytes/meta parse/sha≤32 MB) → `os.rename` → index record per file | `downloader.lua` | a journey folder after a kill contains only committed files (`R-10`) |
+| T-3.2 | Stage → verify (status/bytes/meta parse/sha≤32 MB) → `os.rename` → index record per file, into **Application Support** (`R-62`) | `downloader.lua` | a journey folder after a kill contains only committed files (`R-10`); nothing downloaded ever lands in `Caches`/`Documents`, and an entry survives a simulated cache purge |
 | T-3.3 | Retry with `retryDelays`, retryable vs permanent classification | `downloader.lua` | a server returning 500 twice then 200 completes; a 404 fails at once |
 | T-3.4 | Cancel via `network.cancel(handle)` + suspend/resume behaviour | `downloader.lua` + `custom/journey.lua` | cancel leaves `pending` and the temp is deleted; simulate suspend, relaunch, card says RETRY |
+| T-3.5 | Delete a journey | `downloader.lua` | folder gone, index entry gone, latest falls back to the bundle if it was the downloaded latest |
 | T-3.6 | Timeout discipline: 30 s for `meta`/`html`, 120 s for `mp4`; a stalled transfer is retryable, a 403 never clobbers a staged file | `remote.lua` | a server that stalls 40 s mid-`mp4` still completes; a 403 leaves the old `.part` intact and reports `unavailable` |
 | T-3.7 | Range resume (`R-58`): `bytes=N-` + `If-Range`, chunk→append in ≤4 MB reads, `bytesDownloaded` in the index | `remote.lua`, `index_json.lua` | kill the app at ~60 % of the 34 MB fixture, relaunch: it fetches only the remainder (log shows `Range: bytes=…` and a 206); republish the object and confirm a 200 restarts at 0 |
 | T-3.8 | `fsm.lua`: transition table + pure `next(from,event)`, boot demotion of `downloading`/`verifying`, transition logging, and the doc-parity test against `JOURNEY-STORE-DIAGRAMS.md` | `custom/journey/fsm.lua`, `tests/fsm_spec.lua` | every edge in `M.allowed` fires exactly once in the fixture run; an illegal event logs and drops without corrupting the entry; adding a code edge without the diagram fails the suite |
 | T-3.9 | `bt.lua` (~120 lines: SEQUENCE, FALLBACK, CONDITION, ACTION, RETRY, BEST_EFFORT, FOR_EACH_ROLE, blackboard) + `flow/download.lua` as data + event-driven tick + 120 s/30 s watchdog | `custom/journey/bt.lua`, `custom/journey/flow/download.lua` | the fixture run produces the same commit sequence as the imperative version; a stalled `mp4` action is timed out and retried without a `enterFrame` listener; a failed thumb does not fail the journey (`R-60`) |
-| T-3.5 | Delete a journey | `downloader.lua` | folder gone, index entry gone, latest falls back to the bundle if it was the downloaded latest |
 
 **Gate 3**: on the dev server, a full fixture journey (meta+html+mp4+thumb) downloads; the log
 shows one `result=complete`; `index.json` is `complete`; pulling the network mid-`mp4` and
@@ -298,22 +298,48 @@ Dependency notes:
 
 ---
 
+## Traceability — every requirement has an owner
+
+Read this before writing code: if a requirement is not in a row here, it has no task and will be
+missed. Grouped, because 61 individually-numbered rows would be a second spec.
+
+| requirements | design | tasks | gate |
+| ------------ | ------ | ----- | ---- |
+| R-1, R-2, R-5, R-6, R-7 (catalog + index reconcile) | §4.3, §5.3, §5.4 | T-2.2, T-2.3, T-2.6 | 2 |
+| R-3, R-4, R-53 (index at root, atomic, no secrets in it) | §4.3 | T-2.2 | 2 |
+| R-8, R-9, R-10, R-11, R-12 (folder layout, staging, collisions, delete) | §3, §4.1 | T-2.1, T-3.2, T-3.5 | 3 |
+| R-13 … R-19 (queue, verify, retry, progress, logs) | §10.1–§10.6 | T-3.1 … T-3.6 | 3 |
+| R-58, R-59, R-60 (resume, ledger, tree) | §10.7, §10.8, §10.9 | T-3.7, T-3.8, T-3.9 | 3 |
+| R-57, N-14 (size cap) | §10.7, §4.2 | T-3.1 | 3 |
+| R-20 … R-23 (latest resolution + override) | §6.2–§6.4 | T-4.1, T-4.2, T-4.3 | 4 |
+| R-49 (base-dir switch is a pair, page-scoped) | §6.3 | T-4.1 | 4 |
+| R-24 … R-29, N-15 (list, states, binding) | §7.2–§7.5 | T-5.1 … T-5.6 | 5 |
+| R-54 (public thumbs, separate cache) | §4.3, §11.4 | T-2.4, T-5.2 | 5 |
+| R-30 … R-34 (viewer) | §8.1–§8.4 | T-6.1 … T-6.4 | 6 |
+| R-35 … R-43, R-48, R-61 (purchase, restore, hooks, charge once) | §9.1–§9.5, §9.8 | T-2.5, T-2.5b, T-5.4, T-8.1, T-8.1b | 5, 8 |
+| R-51, R-52 (provider-agnostic gate, Polar license) | §9.7 | T-2.5b, T-2.5c | 2 |
+| R-55, R-56 (catalog is authoritative; tolerate newer) | §4.2 | T-2.3 | 2 |
+| R-44 … R-47 (dev affordances, env targets) | §5.3, ENVIRONMENTS | T-2.6, T-2.8, T-7.5 | 2, 7 |
+| R-50 (media fails closed) | §11.4 | T-7.2 | 7 |
+| N-1 … N-13, C-1 … C-13 | the design sections each cites | spikes S-0.1 … S-0.4 + gates | 0 |
+
+---
+
 ## Effort (rough, one person)
 
 | phase | half-days |
 | ----- | --------- |
 | 0 spikes | 2 |
 | 1 publisher | 2 |
-| 2 foundation | 3 |
+| 2 foundation (incl. providers, env targets, vendoring) | 4.5 |
 | 3 downloader (incl. Range resume, FSM ledger, tree) | 5.5 |
 | 4 latest binding | 1.5 |
 | 5 archive UI | 4 |
 | 6 viewer | 2.5 |
 | 7 backend (incl. Polar mint) | 3.5 |
 | 8 hardening (Apple + refunds + Android spike) | 3–5 (billing spike is the wide part) |
-| providers on the client (T-2.5b/c) | 1.5 |
-
-≈ 28 half-days of implementation, +3 for evidence passes, the device run and one provider retest.
+≈ 27–29 half-days of implementation (phase 8's billing spike is the range), +3 for evidence
+passes, the device run and one provider retest.
 
 ---
 
@@ -331,8 +357,9 @@ discipline as phases 0–8.
 | RD-4 | Per-install watermarking (server-side transcode stamping the fetch) | buyers re-sharing files is not solvable by DRM, and the archive does not earn enough to justify a transcode farm | redistribution becomes measurable (a leaked URL that keeps being re-fetched, or a shared file seen in the wild) | 3 |
 | RD-5 | Auto-resume of an interrupted download queue on relaunch (instead of "RETRY") | needs `R-58` in the field first to be useful | `US-9` retries turn out to be common in real use | 1 |
 | RD-6 | **Widen** the nanostores layer beyond the archive grid (viewer state, latest bar, paywall) — the grid binding itself is v1 (`DESIGN` §7.3, T-5.1/T-5.2) | the grid is the only place with real derive-and-repaint fanout today; widening it elsewhere adds a dependency for nothing yet | a second screen starts hand-rolling derive-and-repaint (`N-15` violated somewhere other than the grid) | 1–1.5 |
-| RD-8 | Server-side ledger (`KV`/`D1`): identity, per-journey ownership or balances, idempotent spend, refund adjustment | **not planned** — `OQ-15` decided one non-consumable unlock (`AD-15`), which needs no ledger. It stays here only because it is the biggest hidden cost of any future metered model: the token scope would stop being "all ids" | the model itself changes (credits, or per-journey ownership held server-side) | 3–4 |
 | RD-7 | Extend the v1 tree runtime (`DESIGN` §10.9) to a **guided multi-journey policy**: batch download, cellular consent, stop-on-low-space, resume the batch | the tree exists for the single-journey procedure in v1; there is still no multi-step user flow to model | the product asks for "download everything / resume the batch" (OQ-14) | 2–3 (runtime already exists) |
+| RD-8 | Server-side ledger (`KV`/`D1`): identity, per-journey ownership or balances, idempotent spend, refund adjustment | **not planned** — `OQ-15` decided one non-consumable unlock (`AD-15`), which needs no ledger. It stays here only because it is the biggest hidden cost of any future metered model: the token scope would stop being "all ids" | the model itself changes (credits, or per-journey ownership held server-side) | 3–4 |
+| RD-9 | Content protection at rest (`JOURNEY-STORE-OPTIONS.md` §4): **9a** archive+AES the bundled baseline; **9b** decrypt paid media into `CachesDirectory` on play with a per-install key. Candidate module: BinaryArchive (MIT, AES-256-CBC, non-image files must be extracted) | no leak has been observed, and encryption cannot prevent copying a file that must exist on disk to play — it only shortens the window. `RD-4` (watermarking) is the mechanism that survives a copied file | a leak is observed, the free-tier baseline gets reposted, or store review asks about content protection. Start with **9a** (2 half-days), decide on 9b after spike `S-O-3` | 2 (9a) / 5–7 (9b) |
 
 Deliberately **not** on this roadmap: client-side DRM, encrypted HLS, presigned S3 URLs baked into
 the app, a per-user content library service. Each either ships a secret or costs more than the
