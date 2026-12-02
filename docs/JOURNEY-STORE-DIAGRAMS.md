@@ -29,6 +29,10 @@ requirements are checked against.
 | 10 | failure classification | retry or give up (`§14`, R-15) |
 | 11 | download procedure | the work as data: roles, retry, best effort (`§10.9`) |
 
+**The whole trip — package → upload → sync → download → view → archive — is drawn in
+[`JOURNEY-STORE-LIFECYCLE.md`](JOURNEY-STORE-LIFECYCLE.md)** (three diagrams: lanes, sequence, and a
+journey's role over time). Diagrams 5 and 11 below remain the state machine it defers to.
+
 Alternative representations of **5** and **6** — the same two flows drawn as BehaviorTree charts,
 for the `RD-7` evaluation — live in
 [`JOURNEY-STORE-OPTIONS.md`](JOURNEY-STORE-OPTIONS.md) §3. They are not the spec; the state
