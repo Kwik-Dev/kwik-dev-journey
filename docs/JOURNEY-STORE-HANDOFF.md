@@ -13,10 +13,10 @@ claim here and a doc disagree, the doc wins — and then the doc is wrong and ne
 | | |
 | --- | --- |
 | repo | `~/workspace/kwik/kwik-dev-journey` (Solar2D + Kwik 5, book `journey`) |
-| branch | `docs/journey-store-spec` — spec committed and pushed; this handoff is the tip of that branch (`git log --oneline -5` to see the spec commits) |
+| branch | spec on `docs/journey-store-spec`; implementation on `feat/journey-store` stacked above it (phase 1–6 commits, `but status` for the stack) |
 | target | `main` is untouched; the spec lands by PR when you are ready |
 | tracker | [issue #1](https://github.com/Kwik-Dev/kwik-dev-journey/issues/1) — phase checklists, tick as you go |
-| code | **none written.** `Solar2D/custom/journey*` does not exist yet; `custom/config/env/{dev,stage,prod}.lua` does |
+| code | **phases 0–6 are implemented** on branch `feat/journey-store` (stacked on this spec branch): `Solar2D/custom/journey/{config,paths,index_json,catalog,format,fsm,bt,remote,stores,entitlement,downloader,layers,viewer,native_dir,ui}.lua` + `flow/download.lua`, `providers/{apple,polar}.lua`, `vendor/nanostores/`, components `journeyLatest` / `journeyArchive`, `Scripts/journey_publish.py` + `journey_dev_server.py`, and `tests/run.lua` (66 headless cases). Gates 0–6 passed on the Simulator; see issue #1 and `docs/evidence/journey-store/` |
 | specs | `docs/JOURNEY-STORE-{REQUIREMENTS,DESIGN,PLAN,DIAGRAMS,ENVIRONMENTS,OPTIONS}.md` |
 
 Decided already, do not re-open without cause: one non-consumable unlock including future journeys
@@ -36,7 +36,7 @@ ledger table + behavior-tree procedure (`§10.8`, `§10.9`); nanostores for the 
 
 Everything else is reference: consult it when a task needs it, not up front.
 
-## 3. Do this first: phase 0 spikes
+## 3. Phase 0 spikes (done — kept for the next project that needs the same measurements)
 
 Four spikes, ~1 hour each, all on the Simulator. **S-0.1 and S-0.2 matter most** — they are the only
 ones whose failure changes the viewer design. Record each result in `docs/KNOWN-ISSUES.md` with the
