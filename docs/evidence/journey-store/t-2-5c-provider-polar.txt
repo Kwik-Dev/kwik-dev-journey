@@ -1,0 +1,4 @@
+T-2.5c: a build with no store selects the Polar provider and never loads iap_badger
+  config: custom/config/env/dev.lua with devProvider = nil (the only change)
+  boot line NOT captured
+  iap_badger / apple-provider lines in this run: 0
