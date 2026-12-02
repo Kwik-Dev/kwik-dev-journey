@@ -438,6 +438,12 @@ call placed a plate-sized rect (480×336) the same way. The log line carries the
 `media.newVideo` — the documented fallback — is **not available** in this build: the call is caught
 and the viewer falls back to `native.newVideo` (`[journey] viewer video via native (media refused)`).
 
+**Three escape hatches, all measured dead.** After creating the view at `(0,0,375,210)` the viewer
+also called `video:resize(375,210)` and `video:translate(x,y)` — the frame did not move and did not
+grow (`docs/evidence/journey-store/gate-6-device-portrait.png`, and the same call chain in the log).
+So position, size-after-create and translation are all ignored; only the create-time *size* is
+sometimes honoured, and not consistently.
+
 **Consequence.** The video surface plays, toggles and survives rotation, but it is drawn in the
 window's top-left corner rather than in the plate. The HTML surface is unaffected
 (`native.newWebView` honours its centre, §12). Two things to try on a device, where the real

@@ -63,6 +63,11 @@ local function ensureSurface(kind)
       state.video = native.newVideo(0, 0, videoW, videoH)
       state.video:load(relative, system.ApplicationSupportDirectory)
       pcall(function() state.video:play() end)
+      -- try the three escape hatches the plugin's own comment mentions: resize, then a translate to
+      -- the plate. KNOWN-ISSUES §3 says geometry writes are ignored; this measures whether ANY of
+      -- them still moves a native view that was created at 0,0.
+      pcall(function() state.video:resize(videoW, videoH) end)
+      pcall(function() state.video:translate(ui.plate()) end)
       state.videoHeight = videoH
       log("video id=%s rect=%dx%d at 0,0 (position ignored by the platform)", tostring(state.id),
         videoW, videoH)
