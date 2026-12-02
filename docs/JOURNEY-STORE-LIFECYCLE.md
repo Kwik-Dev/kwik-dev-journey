@@ -14,13 +14,18 @@ trip; if the two ever disagree about a download transition, diagram 5 wins.
 Pictures: `docs/img/journey-store-lifecycle-{a,b,c,d}.png`, rendered from the blocks below with
 
 ```bash
-npx -y @mermaid-js/mermaid-cli -i <block>.mmd -o docs/img/journey-store-lifecycle-<x>.png -b white -s 2
+npx -y @mermaid-js/mermaid-cli -i <block>.mmd -o /tmp/<x>.png -b white -s 2
+# A and B only: 70% of the rendered pixels
+python3 -c "from PIL import Image; im=Image.open('/tmp/<x>.png'); \
+  im.resize((int(im.width*0.7), int(im.height*0.7)), Image.LANCZOS).save('docs/img/journey-store-lifecycle-<x>.png')"
 ```
 
 The blocks are the source; the PNGs are a fallback for renderers that do not draw Mermaid. Three
 settings are load-bearing for legibility and are in each block: `wrappingWidth` (Mermaid's default 200
 makes a narrow column of tall nodes), `fontSize` (A and B carry long labels and run at 15px with
-`wrappingWidth: 420`; the sequence and state diagrams run at 20px), and direction. Do not go back to a
+`wrappingWidth: 420`; the sequence and state diagrams run at 20px), and direction. The PNGs for A
+and B are additionally resampled to 70% of their rendered pixels (see the render line below), because
+at full size those two read as oversized next to the prose. Do not go back to a
 left-to-right layout for A and B — at this node count it produces a strip 3600 px wide and 400 px
 tall, which is unreadable once a viewer fits it to the column.
 
@@ -33,7 +38,7 @@ GitHub renders these blocks itself, so a reader there never sees the PNG.
 ![publish and upload](img/journey-store-lifecycle-a.png)
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 420}, "themeVariables": {"fontSize": "15px"}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 420}, "themeVariables": {"fontSize": "12px"}}}%%
 flowchart TB
     P1["journey.html · journey.mp4 · thumb.jpg"] --> P2["journey_publish.py --src<br/>probe the mp4 · sha256 · write meta.json"]
     P2 --> P3["out/v1/<br/>journeys/[id]/ · catalog.json<br/>latest + bytes + sha256 per file"]
@@ -52,7 +57,7 @@ media is private and fails closed without a token (R-50).
 ![device: sync, download, bind, view, archive](img/journey-store-lifecycle-b.png)
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 420}, "themeVariables": {"fontSize": "15px"}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 420}, "themeVariables": {"fontSize": "12px"}}}%%
 flowchart TB
     D1["boot → sync()<br/>conditional GET, ETag"] --> D2["catalog merged into index.json<br/>every listed entry = available"]
     D2 -->|"entitled / free"| D3["download(id)<br/>§10.1 ledger: queued → downloading → verifying"]
