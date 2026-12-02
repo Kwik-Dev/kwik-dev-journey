@@ -31,8 +31,9 @@ its own five documents — `docs/JOURNEY-STORE-REQUIREMENTS.md` (what must be tr
 `docs/JOURNEY-STORE-DESIGN.md` (schemas, module boundaries, REST API),
 `docs/JOURNEY-STORE-PLAN.md` (phases, gates, spikes, post-v1 roadmap),
 `docs/JOURNEY-STORE-DIAGRAMS.md` (Mermaid module map, sequences, state machines, flows) and
-`docs/JOURNEY-STORE-OPTIONS.md` (evaluation backlog: nanostores, BehaviorTree — neither is a v1
-dependency). Read those before touching
+`docs/JOURNEY-STORE-OPTIONS.md` (evaluation backlog: nanostores, BehaviorTree) and
+`docs/JOURNEY-STORE-ENVIRONMENTS.md` (dev/stage/prod targets, the local static server, where each
+secret lives). Read those before touching
 `Solar2D/custom/journey*`, the archive page's components, or anything under `Server/`.
 
 For a working reference, read `biscuit-comes-home`

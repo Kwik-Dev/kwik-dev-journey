@@ -6,6 +6,9 @@ Solar2D/models
 # wrangler local secrets and any copied rclone config (see JOURNEY-STORE-DESIGN.md §12.1)
 .dev.vars
 rclone.conf
+
+# editor-rendered previews of the journey-store docs (generated, drift from the .md)
+docs/JOURNEY-STORE-*.html
 CoronaSampleCode/
 com.kwiksher.kwik5.exporter-ps_PS.ccx
 kwik-history.json

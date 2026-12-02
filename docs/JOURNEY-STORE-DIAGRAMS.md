@@ -27,6 +27,12 @@ requirements are checked against.
 | 8 | archive tap routing | one tap, all branches (`§7.4`) |
 | 9 | viewer lifecycle | why the native view is destroyed on rotation (`§8`) |
 | 10 | failure classification | retry or give up (`§14`, R-15) |
+| 11 | download procedure | the work as data: roles, retry, best effort (`§10.9`) |
+
+Alternative representations of **5** and **6** — the same two flows drawn as BehaviorTree charts,
+for the `RD-7` evaluation — live in
+[`JOURNEY-STORE-OPTIONS.md`](JOURNEY-STORE-OPTIONS.md) §3. They are not the spec; the state
+diagrams above are.
 
 Render-check before handing this to anyone:
 
@@ -110,6 +116,13 @@ classDiagram
     class Layers["layers"]
     class NativeDir["native_dir"]
     class ArchiveVM["archive (view model)"]
+    class Stores["stores (nanostores)"] {
+        +catalog
+        +downloads
+        +entitled
+        +rows
+        +progress
+    }
     class Viewer["viewer"]
     class Format["format / locale"]
     class ArchiveUI["components.journeyArchive"]
@@ -121,6 +134,9 @@ classDiagram
 
     ArchiveUI --> Journey
     ArchiveUI --> ArchiveVM
+    ArchiveUI --> Stores
+    Stores --> ArchiveVM
+    Journey --> Stores
     LatestUI --> Journey
     LatestUI --> Layers
 
@@ -346,8 +362,8 @@ stateDiagram-v2
         it is demoted on boot, US-9
     end note
     note left of available
-        this diagram is the table fsm.allowed in prose
-        tests/fsm_spec.lua asserts the two agree
+        this is the LEDGER, not the driver
+        the work itself is diagram 11
     end note
 ```
 
@@ -519,3 +535,53 @@ flowchart TD
 One rule the diagram makes obvious: **a retry never re-enters `verifying` with a partially written
 file** — the staged file is per attempt, and only verified bytes are ever renamed into
 `journeys/ID/`.
+
+---
+
+## 11. Download procedure — the tree (ledger in diagram 5)
+
+`DESIGN` §10.9. Diagram 5 records **what the entry is**; this records **what to do next**. They are
+two views of one run: every action here writes a ledger transition there.
+
+```mermaid
+flowchart TD
+    classDef ctrl fill:#1f2937,stroke:#374151,color:#e5e7eb
+    classDef cond fill:#0f766e,stroke:#134e4a,color:#ecfdf5
+    classDef act fill:#7c2d12,stroke:#9a3412,color:#fff7ed
+    classDef deco fill:#4c1d95,stroke:#5b21b6,color:#f5f3ff
+
+    R["FALLBACK: run download"]
+    R --> D0["SEQUENCE: already done"]
+    D0 --> C0["CONDITION: entry complete?"]
+    D0 --> X0["ACTION: done"]
+
+    R --> RT["DECORATOR: RETRY x3 · 2s · 6s · 15s"]
+    RT --> SQ["SEQUENCE: make complete"]
+
+    SQ --> C1["CONDITION: entitled or free?"]
+    SQ --> C2["CONDITION: network reachable?"]
+    SQ --> FR["FOR EACH ROLE: meta, html, mp4"]
+
+    FR --> F1["ACTION: fetch from offset (RUNNING)"]
+    FR --> V1["CONDITION: bytes match?"]
+    FR --> V2["CONDITION: sha256 ok when 32 MB or less?"]
+    FR --> CM["ACTION: commit and record"]
+
+    SQ --> BE["DECORATOR: BEST EFFORT"]
+    BE --> TH["FOR EACH ROLE: thumb"]
+    TH --> TH1["ACTION: fetch"]
+    TH --> TH2["ACTION: commit if present"]
+
+    SQ --> MC["ACTION: mark complete"]
+
+    WD["WATCHDOG: 120s mp4 · 30s others"]
+    WD -.->|timeout fact, one re-tick| F1
+
+    class R,D0,SQ,FR,TH ctrl
+    class RT,BE,WD deco
+    class C0,C1,C2,V1,V2 cond
+    class X0,F1,CM,TH1,TH2,MC act
+```
+
+Ticks are events only — `network.download` completion, a retry timer, boot/resume (`DESIGN` §10.9).
+No `enterFrame`, so the watchdog is what turns a silent stall into a retry.

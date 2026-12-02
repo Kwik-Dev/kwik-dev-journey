@@ -164,6 +164,8 @@ No UI yet; everything observable from the log and `index.json`.
 | T-2.5 | `entitlement.lua` façade + `providers/apple.lua`: iap_badger init, purchase, restore, price; catalogue `onPurchase`/`onRefund` hooks into `unlock_journey_archive`; index cache sync | `custom/journey/entitlement.lua`, `custom/journey/providers/apple.lua` | S-0.4 repeated through the façade; calling the refund hook by hand relocks the UI without a restart; `iap.getInventoryValue("unlock_journey_archive")` is the only Apple gate read (`R-48`) |
 | T-2.5b | `providers/polar.lua`: port `kwik5-siteground/Solar2D/license_manager.lua` (activate / validate / deactivate / `OFFLINE_GRACE` / HMAC-bound activation file), plus state → paywall copy | `custom/journey/providers/polar.lua` | sandbox `https://sandbox-api.polar.sh`: activate → GRANTED → relaunch → GRANTED; pull the network → OFFLINE_GRACE for `graceDays`; copy the activation file to another device ID → fails closed (`R-52`) |
 | T-2.5c | Provider selection by `system.getInfo("targetAppStore")` (`apple` / `google|amazon` / else `polar`), and one entitlement id across all three | `custom/journey/entitlement.lua` | a desktop build with no store never touches `iap_badger`; the archive renders the same rows whichever provider is active (`R-51`) |
+| T-2.8 | Environment targets: `custom/config/env/{dev,stage,prod}.lua` + `config.lua` selection, boot assertions (target match, insecure http refused, `mockEntitled` refused in prod), dev run against `python3 -m http.server` | `custom/config/env/`, `custom/journey/config.lua`, `main.lua` | a dev run logs `env=dev mediaToken=false`; a stage table pasted into `prod.lua` fails at boot; the app lists and downloads from the static server with no Cloudflare account |
+| T-2.7 | Vendor nanostores (`lua_modules/` is gitignored) + `setTimeout` shim + `getValue` canary at boot | `custom/journey/vendor/nanostores/`, `custom/journey.lua` | `require("custom.journey.vendor.nanostores")` works on a clean clone; a derived store created from two fresh stores recomputes without error; removing the shim makes the canary fail loudly |
 | T-2.6 | `custom/journey.lua` façade + `boot()` wiring in `main.lua` | façade + `main.lua` | launch logs `[journey] boot …`; catalog sync updates `index.json` with no UI change |
 
 **Gate 2**: launch → `[journey] boot schema=1 entries=0 entitled=false catalog=fetched
@@ -183,6 +185,7 @@ self-heals.
 | T-3.6 | Timeout discipline: 30 s for `meta`/`html`, 120 s for `mp4`; a stalled transfer is retryable, a 403 never clobbers a staged file | `remote.lua` | a server that stalls 40 s mid-`mp4` still completes; a 403 leaves the old `.part` intact and reports `unavailable` |
 | T-3.7 | Range resume (`R-58`): `bytes=N-` + `If-Range`, chunk→append in ≤4 MB reads, `bytesDownloaded` in the index | `remote.lua`, `index_json.lua` | kill the app at ~60 % of the 34 MB fixture, relaunch: it fetches only the remainder (log shows `Range: bytes=…` and a 206); republish the object and confirm a 200 restarts at 0 |
 | T-3.8 | `fsm.lua`: transition table + pure `next(from,event)`, boot demotion of `downloading`/`verifying`, transition logging, and the doc-parity test against `JOURNEY-STORE-DIAGRAMS.md` | `custom/journey/fsm.lua`, `tests/fsm_spec.lua` | every edge in `M.allowed` fires exactly once in the fixture run; an illegal event logs and drops without corrupting the entry; adding a code edge without the diagram fails the suite |
+| T-3.9 | `bt.lua` (~120 lines: SEQUENCE, FALLBACK, CONDITION, ACTION, RETRY, BEST_EFFORT, FOR_EACH_ROLE, blackboard) + `flow/download.lua` as data + event-driven tick + 120 s/30 s watchdog | `custom/journey/bt.lua`, `custom/journey/flow/download.lua` | the fixture run produces the same commit sequence as the imperative version; a stalled `mp4` action is timed out and retried without a `enterFrame` listener; a failed thumb does not fail the journey (`R-60`) |
 | T-3.5 | Delete a journey | `downloader.lua` | folder gone, index entry gone, latest falls back to the bundle if it was the downloaded latest |
 
 **Gate 3**: on the dev server, a full fixture journey (meta+html+mp4+thumb) downloads; the log
@@ -210,8 +213,8 @@ is back. Log shows `latest source=downloaded` then `latest source=embedded`.
 
 | id | task | files | acceptance |
 | -- | ---- | ----- | ---------- |
-| T-5.1 | `journeyArchive` component skeleton: header, scrollView, adaptive grid, teardown | `custom/components/journeyArchive.lua` | rotates both ways with no overlap; 0/1/12 rows |
-| T-5.2 | Card rendering for every state (locked/available/queued/downloading/failed/complete/stale) | same + `archive.lua` view model | each state reproducible with a debug flag |
+| T-5.1 | `journeyArchive` component skeleton: header, scrollView, adaptive grid, **bound to `rows$`** (listen once, gate on `live`), scroll position preserved across re-render | `custom/components/journeyArchive.lua`, `custom/journey/stores.lua` | rotates both ways with no overlap; 0/1/12 rows; a `stores.rows:set` repaint happens without rebuilding the page; scroll offset survives a transition |
+| T-5.2 | Card rendering for every state (locked/available/queued/downloading/failed/complete/stale) + `progress$` updating one card in place | same + `archive.lua` view model | each state reproducible with a debug flag; a progress tick moves one bar and does not re-render 12 cards (assert with a render counter) |
 | T-5.3 | Tap routing + download confirm above 20 MB + delete on long-press | same | `R-27`, `R-12` |
 | T-5.4 | Paywall modal + price + restore link | same | `US-3`, `US-4`, `R-39`, `R-41` |
 | T-5.5 | Entitlement event → repaint without rebuild of the whole page | same | unlock is visible in < 1 frame, no restart |
@@ -302,7 +305,7 @@ Dependency notes:
 | 0 spikes | 2 |
 | 1 publisher | 2 |
 | 2 foundation | 3 |
-| 3 downloader (incl. Range resume, FSM) | 4.5 |
+| 3 downloader (incl. Range resume, FSM ledger, tree) | 5.5 |
 | 4 latest binding | 1.5 |
 | 5 archive UI | 4 |
 | 6 viewer | 2.5 |
@@ -327,8 +330,9 @@ discipline as phases 0–8.
 | RD-3 | Android: Billing-7 plugin or patched `iap_badger` adapter + Play Developer API verification (`T-8.3`, `T-8.1c`) | `C-6`: `iap_badger` v18 targets Play Billing 5, rejected since 2025-08-31 | an Android release date exists, or an internal-testing track is requested | 5–8 (plugin work unknown) |
 | RD-4 | Per-install watermarking (server-side transcode stamping the fetch) | buyers re-sharing files is not solvable by DRM, and the archive does not earn enough to justify a transcode farm | redistribution becomes measurable (a leaked URL that keeps being re-fetched, or a shared file seen in the wild) | 3 |
 | RD-5 | Auto-resume of an interrupted download queue on relaunch (instead of "RETRY") | needs `R-58` in the field first to be useful | `US-9` retries turn out to be common in real use | 1 |
-| RD-6 | **nanostores** as the UI projection layer (`JOURNEY-STORE-OPTIONS.md` §1) — only if spike `S-O-1` beats the explicit `journey.on` + `list()` on line count and leaks | the dependency is not committed (`lua_modules/` is gitignored) and its `setTimeout` teardown path is missing in this runtime; the explicit version works today | OQ-13 says "evaluate", and the archive UI is being written (end of phase 5) — evaluate **before** it, adopt only on a clear win | 0.5–1 spike, 1–1.5 adopt |
-| RD-7 | **BehaviorTree** as a policy layer for a guided multi-journey flow (`JOURNEY-STORE-OPTIONS.md` §2) | there is no multi-step flow to model in v1, and the prototype is two duplicated generated copies with no version or tests | the product actually asks for "download everything / resume the batch" (OQ-14) | 1 spike, 3–5 adopt |
+| RD-6 | **Widen** the nanostores layer beyond the archive grid (viewer state, latest bar, paywall) — the grid binding itself is v1 (`DESIGN` §7.3, T-5.1/T-5.2) | the grid is the only place with real derive-and-repaint fanout today; widening it elsewhere adds a dependency for nothing yet | a second screen starts hand-rolling derive-and-repaint (`N-15` violated somewhere other than the grid) | 1–1.5 |
+| RD-8 | Server-side ledger (`KV`/`D1`): identity, per-journey ownership or balances, idempotent spend, refund adjustment | **not planned** — `OQ-15` decided one non-consumable unlock (`AD-15`), which needs no ledger. It stays here only because it is the biggest hidden cost of any future metered model: the token scope would stop being "all ids" | the model itself changes (credits, or per-journey ownership held server-side) | 3–4 |
+| RD-7 | Extend the v1 tree runtime (`DESIGN` §10.9) to a **guided multi-journey policy**: batch download, cellular consent, stop-on-low-space, resume the batch | the tree exists for the single-journey procedure in v1; there is still no multi-step user flow to model | the product asks for "download everything / resume the batch" (OQ-14) | 2–3 (runtime already exists) |
 
 Deliberately **not** on this roadmap: client-side DRM, encrypted HLS, presigned S3 URLs baked into
 the app, a per-user content library service. Each either ships a secret or costs more than the

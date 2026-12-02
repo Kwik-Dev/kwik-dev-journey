@@ -79,6 +79,8 @@ Solar2D/custom/journey/
     polar.lua         license key + activation (web / mac/win direct), -> /v1/entitlement/polar
   layers.lua          binds latest page layers to a resolved source
   native_dir.lua      patches layer_web/layer_video to honour a per-layer base dir
+  stores.lua          nanostores: catalog, downloads, entitled, rows, progress (UI projection)
+  vendor/nanostores/  vendored copy + setTimeout shim (lua_modules/ is gitignored, N-12)
   archive.lua         view-model for the archive list (no UI drawing)
   viewer.lua          runtime-created native web/video surface + control strip
   format.lua          date/title/bytes/percent/strings
@@ -351,6 +353,7 @@ journey.on("entitlement"|"catalog"|"download"|"index", fn)
 | `providers/*` | one store per file: `iap_badger` (apple), Billing adapter (google), Polar license keys (polar) | each other's state, UI |
 | `layers.lua` | resolve latest source, rewrite the two layer `properties` | create views |
 | `native_dir.lua` | wrap `layer_web.create` / `layer_video.create` for a per-layer base dir | anything else |
+| `stores.lua` | the UI projection: four stores + a derived `rows`, created once at boot | IO, transitions, drawing |
 | `archive.lua` | build the view-model rows, filter/sort, copy strings | draw |
 | `viewer.lua` | create/destroy native web/video full-screen, control strip, rotation | own the list |
 | `format.lua` / `locale.lua` | strings, dates, bytes, percent | IO |
@@ -682,6 +685,93 @@ Adaptive in content units (`N-8`, `R-25`), never from the 1920×1280 design grid
 * One `didShow` → build once; on rotation, rebuild the grid (cheap: ≤ 50 rows) instead of
   repositioning.
 
+#### The grid is a subscriber, not a builder
+
+The Kwik editor already solves this exact problem with nanostores: stores are created once
+(`kwik/editor/index.lua:103-116` — `bookStore`, `pageStore`, `layerStore`, …), the table widget
+listens (`kwik/editor/group/groupTable.lua:197`), and producers call `:set` from controllers
+(`kwik/editor/group/controller/add.lua:49`). The table's listener destroys its rows and re-renders
+from the new value:
+
+```lua
+UI.editor.groupStore:listen(function(_, value)
+  self:destroy(); self.objs = {}
+  if value and value.value then self.objs = self:render(value.value, …) end
+end)
+```
+
+Same shape here, with one deliberate difference — **two store granularities**, because our data
+changes at two very different rates:
+
+| store | holds | changes when | subscriber action |
+| ----- | ----- | ------------ | ----------------- |
+| `rows$` (derived from `catalog$`, `downloads$`, `entitled$`) | the array from §7.2 | a lifecycle transition (available→downloading→complete, entitlement, catalog sync) | destroy + re-render the grid (the editor's pattern) |
+| `progress$` (`createMap`, keyed by journey id) | `0..1` for the entry in flight | 10× a second while downloading | move **one** card's bar and label in place; no re-render |
+
+That split is the whole point: the editor can afford "re-render everything on every change"
+because its data changes on user actions; a download progress tick at 10 Hz would rebuild 50
+thumbnail groups forever. `rows$` never carries progress.
+
+```lua
+-- custom/journey/stores.lua — created once at boot, like editor/index.lua:103
+local ns = require("nanostores.index")          -- vendored, see below
+M.catalog   = ns.createStore()
+M.downloads = ns.createStore()                  -- whole map; lifecycle only
+M.entitled  = ns.createStore()
+M.progress  = ns.createMap()                    -- per-id bars
+M.rows      = ns.createDerived({M.catalog, M.downloads, M.entitled}, archive.rows)
+```
+
+Lifecycle, and the one runtime trap it hides:
+
+```lua
+function M:didShow(UI)
+  M.live = UI                                  -- render target
+  if not M.bound then
+    M.bound = true
+    M.unbindRows = stores.rows:listen(function(_, rows) if M.live then M:render(rows) end end)
+    -- createMap listeners get (map, wholeTable, changedKey) — not (key, value)
+    M.unbindProg = stores.progress:listen(function(_, mapValue, id)
+      if M.live and id then M:setProgress(id, mapValue[id]) end
+    end)
+  end
+end
+```
+
+Listening **once** and gating on `M.live` is copied from the editor on purpose — but it is *not*
+enough to avoid the runtime trap, and the trap is bigger than a leak:
+
+```lua
+-- nanostores/lib/get-value.lua
+function getValue(store)
+  if store.active then return store.value end
+  local unbind = store:subscribe(...)   -- activates a listener…
+  unbind(_G)                            -- …then unsubscribes, which schedules setTimeout
+  return result
+end
+```
+
+`createDerived` calls exactly this on every source before it registers its own listeners, so the
+**first** recompute of `rows$` reaches the teardown path with an inactive source. That path calls a
+global `setTimeout` which this runtime does not define (`JOURNEY-STORE-OPTIONS.md` §1) —
+`attempt to call a nil value`. So the shim is mandatory, not defensive:
+
+* `custom/journey/vendor/nanostores/` carries `settimeout.lua` (`timer.performWithDelay`), loaded
+  before any store is created, and `boot()` asserts `nanostores.getValue` works on a fresh store —
+  a one-line canary that fails loudly instead of on the first page switch;
+* the archive still listens once and clears `M.live` on `didHide`, because unsubscribing per visit
+  would rebuild the derived chain every time for no gain;
+* tests cover both paths (derived init, explicit `unbind`) since both are real.
+
+Vendoring is also required for a different reason: `Solar2D/lua_modules/` is gitignored, so
+`require("nanostores.index")` resolves only because the template installer put it there. The copy
+under `custom/journey/vendor/` (MIT, ~440 lines without the TS bundle) is what the app depends on,
+and `boot()` asserts it loaded before the first store is created (`N-12`).
+
+Scroll position survives a re-render by capturing `scrollView.getContentPosition()` first and
+restoring it after; a full re-render that resets the list to the top on every download
+transition is a bug, not a preference (`US-5`).
+
 ### 7.4 States and affordances
 
 | row state | badge | tap does |
@@ -835,7 +925,10 @@ iap.init{
   googleConvertOwnedPurchaseEvents = true,   -- Android parity, harmless on iOS
 }
 
-function M.entitled()
+-- `id` is accepted and ignored in v1: the unlock is global, so every journey is entitled.
+-- The parameter exists so a future per-journey or season-pass model widens the same call
+-- instead of breaking the façade (see the shape note at the end of §9.8).
+function M.entitled(id)
   return iap.getInventoryValue(M.item) == true
 end
 ```
@@ -1007,6 +1100,71 @@ paywall ("license expired", "too many devices") instead of a boolean.
   then mint the token. Polar answers "is this key real"; the Worker answers "may this request
   fetch these bytes".
 
+#### Monetization shape — one unlock vs credits (`OQ-15`, **decided**)
+
+> **Decided 2026-12-01: keep the single non-consumable unlock for v1.** One purchase covers every
+> archived journey and every journey published afterwards, on every device signed into the same
+> store account. No ledger, no credits, no per-item gate. `RD-8` (a server-side ledger) stays
+> unplanned until the model itself changes.
+>
+> Price it as *the archive*, not as *these six files*: the entitlement grows with every publish, and
+> the price has to hold for the cadence in `A-6`. This is a pricing conversation, not an engineering
+> one — revisit at the first renewal of the price tier, or if publishing slows to the point where
+> the archive stops growing.
+
+
+`R-35` specifies one **non-consumable** product. Concretely that means: **one purchase unlocks
+every archived journey — and every journey published later — on every device signed into the same
+store account, forever.** The store restores it; our only state is a boolean in the inventory
+(`§9.2`) and a token whose scope is "all journey ids" (`§11.4`). No server-side library exists, which
+is exactly why `AD-9` could say "no database".
+
+Moving to **credits** would change that sentence, not just the price. A consumable has no store-side
+restore — the balance lives wherever we put it:
+
+| | non-consumable (v1) | consumable credits |
+| --- | --- | --- |
+| restore after reinstall / new device | store does it | **needs our ledger** (KV/D1) + account identity |
+| server state | none | balance + per-user owned set + spend log |
+| offline | works once downloaded | a credit must be *spent* before the token is minted → download needs the network |
+| re-download | free | free **only if** the spend records permanent ownership |
+| refund | `onRefund` revokes one boolean | per-purchase refunds against a mixed balance |
+| App Review | "unlock the archive" is legible | a currency + a per-item price needs to stay legible |
+| work | done | ~3–4 half-days + identity + refund paths (`RD-8`) |
+
+Two facts decide this more than taste:
+
+* **R2 has no egress fees.** The marginal cost of a download is approximately zero, so a
+  pay-per-download model is not recovering bandwidth — it is charging for *content production*.
+  That argues for per-item *pricing*, not per-transfer *metering*.
+* **A token scope is where the model lands technically.** Today `scope = all journey ids` needs no
+  state. Per-journey ownership makes the Worker answer "which ids does *this* buyer own", which is
+  the ledger again — the single largest hidden cost of any metered model.
+
+If per-item revenue is wanted, the two cheap shapes are:
+
+1. **one non-consumable per journey** — restorable, no ledger, store handles "already bought",
+   cost: product churn in App Store Connect and a longer paywall;
+2. **a season pass** — one non-consumable covering journeys in a date range, matching a finite
+   archive honestly, and the natural upgrade path from "all you can read".
+
+Subscription (`auto-renewable`) is the right answer *if* journeys keep arriving; it is restorable and
+needs no ledger, but it commits the product to continuous value — a pricing decision, not an
+entitlement one.
+
+**Decided:** the non-consumable, for v1 (`R-35` as written), because `R-61` — a journey is charged at
+most once per user, ever — is non-negotiable and per-download credits violate it. If the model ever
+changes, the seam is already cut:
+
+| future model | what changes | what does not |
+| ------------ | ------------ | ------------- |
+| per-journey non-consumables | the catalogue grows one product per journey; `entitled(id)` starts answering per id; row state reads it | index, downloads, viewer, media token (scope stays "the ids this buyer owns" only if ownership is server-side — with non-consumables the store restores it per product, so still no ledger) |
+| season pass | one product, `scope` = journey ids inside a date range | the same |
+| credits | `RD-8` ledger + identity; credits buy ownership only | the same |
+
+`entitlement.entitled(id)` is therefore the façade signature in v1 (`§5.1`): the argument is
+accepted and ignored, so widening the gate later is a change of *behaviour*, not of API.
+
 #### Web app specifically
 
 A browser has no license key to paste and no store. There the entitlement is an **account**:
@@ -1019,7 +1177,7 @@ are identical to the desktop app; only the proof differs.
 
 ## 10. Download pipeline
 
-### 10.1 Queue and state machine
+### 10.1 Queue and entry ledger
 
 ```
              download(id)              per-file ok
@@ -1175,14 +1333,24 @@ likely real-world failure), and turn on **B** only when a published journey woul
 Until then `N-14` keeps journeys below the size where it would matter, and `R-57` shows an
 over-cap entry as unavailable rather than half-downloading it.
 
-### 10.8 The download FSM is a table, not a framework
+### 10.8 Two jobs: the entry ledger is a table, the procedure is a tree
 
-`kwik5-plugin`'s bookstore generates a state machine (SMC → `storeFSM.lua` + `store_sm.lua`, ~1000
-lines together) because it drives *pages*: it must coordinate UI, downloads, spinners and scene
-transitions. This downloader has no pages to drive and one writer. Copying that machinery would
-buy nothing and hide the one property that matters — **which transitions are legal**.
+A download run is two different things, and the earlier draft of this section merged them:
 
-So: one transition table, one pure function, no framework.
+| job | question | best tool |
+| --- | ------- | --------- |
+| **ledger** | *what is this entry right now, and what is legal next?* persisted in `index.json`, read by the UI, grepped by support | the transition table below (R-59) |
+| **procedure** | *what work do I do next — which role, which retry, skip or fail — and where do I resume?* | **a behavior tree** (`§10.9`) |
+
+The table is not a competitor to the tree; it is the thing the tree's actions write into. That is
+the same split the Options doc records for a guided flow (`tree = policy, FSM = truth`), applied
+here because it fits the work just as well.
+
+What would have been a mistake is the bookstore's machinery: SMC → `storeFSM.lua` + `store_sm.lua`
+(~1000 generated lines) exists there because it drives *pages* — UI, spinners, scene transitions.
+We take a ~120-line tree runtime we own, not that.
+
+So the ledger stays small, pure and testable:
 
 ```lua
 -- custom/journey/fsm.lua  (pure: no io, no display, no network — N-10)
@@ -1235,6 +1403,68 @@ Logging is the transition itself, so a support log reads as a history:
 they are exactly the edges of `M.allowed`. If someone adds a transition in code without the
 diagram — or draws one that the code rejects — the suite fails. That is 20 lines of Lua and it
 removes the "the diagram is stale" class of bug entirely.
+
+### 10.9 The procedure is a behavior tree
+
+The imperative downloader (`for role in roles do fetch; verify; commit end`, with retry and a
+best-effort thumbnail) is the part a tree expresses better. Same run, as data:
+
+```lua
+-- custom/journey/flow/download.lua
+return FALLBACK{
+  SEQUENCE{ CONDITION("entry_complete"), ACTION("done") },
+
+  RETRY{ times = 3, delays = { 2, 6, 15 }, child =
+    SEQUENCE{
+      CONDITION("entitled_or_free"),
+      CONDITION("network_reachable"),
+      FOR_EACH_ROLE{ roles = {"meta", "html", "mp4"}, child =
+        SEQUENCE{
+          ACTION("fetch_from_offset"),      -- RUNNING until network.download ends
+          CONDITION("bytes_match"),
+          CONDITION("sha256_ok_when_small"),
+          ACTION("commit_and_record"),      -- os.rename + index record
+        }},
+      BEST_EFFORT{ child = FOR_EACH_ROLE{ roles = {"thumb"}, child = SEQUENCE{
+        ACTION("fetch_from_offset"), ACTION("commit_and_record") }}},
+      ACTION("mark_complete"),
+    }},
+}
+```
+
+Node vocabulary is the prototype's (`BTree_proto/btree.lua`): `SEQUENCE`, `FALLBACK`, `CONDITION`,
+`ACTION`, statuses `SUCCESS` / `FAILED` / `RUNNING`, plus three decorators we need —
+`RETRY`, `BEST_EFFORT` (a failing child does not fail the parent) and `FOR_EACH_ROLE` (the loop a
+tree cannot express natively). About 120 lines of runtime, written for this app rather than vendored
+from the generated prototype, so it is readable and testable (`N-10`).
+
+**It does not need `enterFrame` — and `N-3` forbids it anyway.** A tick is an event:
+
+| tick source | why |
+| ----------- | --- |
+| `network.download` `ended` / error | the `RUNNING` action finished |
+| `network.download` `progress` | progress only; it updates the store, **not** the tree |
+| a `timer.performWithDelay` for a retry delay | the `RETRY` decorator's wait |
+| boot / `didShow` / `applicationResume` | resume: the tree re-enters from the blackboard |
+
+Because a tick is an event, a stalled run is silent by construction, so the tree gets a
+**watchdog**: an action that returns `RUNNING` starts a single timer (120 s for `mp4`, 30 s
+otherwise); on expiry it ticks once with a `timeout` fact, which fails that action and lets `RETRY`
+handle it. The watchdog is the one place a tree can hang, and it is 15 lines.
+
+State discipline — the rule that keeps the two jobs apart:
+
+* actions may call `downloader` primitives and `fsm.next(...)`; they **may not** write
+  `index.json` directly except through `commit_and_record`, which is the same single writer as
+  before (`R-10`);
+* the tree's blackboard (`{ id, role, offset, attempt }`) is rebuilt from the entry on every
+  entry/resume, so a process death loses nothing that is not already in the index;
+* the UI reads the ledger and the stores, never the tree. A tree that is stuck looks like
+  `downloading` with a stale `bytesDownloaded` — which is exactly what support needs to see.
+
+Cost, honestly: +1 half-day over the imperative version (T-3.9), mostly the watchdog and the
+`FOR_EACH_ROLE` decorator. What it buys is that retry, best-effort and role order are *data* a
+non-author reads, instead of a nested loop a reader has to trace.
 
 The entitlement side needs no FSM of its own: Polar's states arrive *from the provider*
 (`§9.7`, `license_manager.lua`), so `entitlement.lua` contains a mapping, not a machine —
@@ -1434,7 +1664,9 @@ explicitly not an option (`AD-9`, `N-13`).
 | `iap_badger` salt | the app | the source, because it must be; it only makes the local inventory file non-trivial to edit and is **not** a security boundary (§13) | treated as a secret |
 
 `.gitignore` must cover `out/`, `.dev.vars` (wrangler's local secret file — the usual leak) and
-any copied `rclone.conf`. `journey_publish.py --upload` reads credentials from the environment
+any copied `rclone.conf`. The three app targets (`dev`, `stage`, `prod`) and the local static server
+that stands in for Cloudflare during development are specified in
+[`JOURNEY-STORE-ENVIRONMENTS.md`](JOURNEY-STORE-ENVIRONMENTS.md). `journey_publish.py --upload` reads credentials from the environment
 only; it never writes them into `out/` or `catalog.json`.
 
 ---
@@ -1572,6 +1804,7 @@ The fixture journey (R-46): 12 KB HTML with the same self-contained shape and a 
 | AD-11 | Entitlement gate reads an inventory item (`unlock_journey_archive`) written by the catalogue's `onPurchase`/`onRefund` hooks | read the product id directly, as the Kwik 5 bookstore does | one line grants on purchase *and* restore and revokes on refund (`R-48`), and the inventory never stores a real store identifier. Precedent: `kwik4tmplt/components/store/model.lua` |
 | AD-12 | Base-dir switch is `sourceMode = "layers"` by default, `"page"` kept as a measured fallback | Kwik 4's global `_K.systemDir` flip only | a page-wide flip is all-or-nothing across every layer class and needs a restore nobody in Kwik 4 had to write; the per-layer switch touches exactly the two native slots (§6.3) |
 | AD-13 | One entitlement id + one media token, many providers behind `providers/` | iap_badger only, or a provider per build flavour | Apple, Google and Polar produce different proofs, but the *gate* is the same; and `iap_badger` refuses on desktop builds where there is no store at all (§9.7) |
+| AD-15 | One non-consumable unlock ("the archive", incl. future journeys) for v1 | credits, per-journey products, a season pass, a subscription | restores through the store with zero server state, and satisfies `R-61` (charged at most once) by construction. Credits need a balance ledger (`RD-8`) and make the token scope stateful; per-item revenue remains available later through the `entitled(id)` seam (`§9.8`) |
 | AD-14 | Polar is the MoR for direct builds and the web viewer, never inside an App Store or Play listing | "Polar everywhere" | store rules mandate their own billing for in-app digital goods; the reader-app / US-link routes are review negotiations, not switches (§9.7, `OQ-12`) |
 
 ---

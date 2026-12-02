@@ -239,7 +239,7 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 
 | id | pri | requirement |
 | -- | -- | ----------- |
-| R-35 | M | On platforms with an app store, IAP SHALL be implemented with `iap_badger`, driven by a single **non-consumable** catalogue product; on builds without a store, entitlement SHALL use Polar license keys (`R-52`). |
+| R-35 | M | On platforms with an app store, IAP SHALL be implemented with `iap_badger`, driven by a single **non-consumable** catalogue product that unlocks the archive **including journeys published after the purchase**; on builds without a store, entitlement SHALL use Polar license keys (`R-52`). |
 | R-36 | M | The product id SHALL be configurable per store (`apple`, `google`, `amazon`) in one place, and SHALL name a product that exists in App Store Connect / Play Console. |
 | R-37 | M | Purchase and restore SHALL both be reachable from the archive page, and both SHALL update the UI without a restart. |
 | R-38 | M | Entitlement SHALL be cached in `index.json` (with a timestamp and source) so the archive opens offline for a known buyer. |
@@ -257,7 +257,9 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 | R-56 | S | The client SHALL tolerate a newer catalog: unknown fields and unknown file roles are ignored, and a catalog whose `schemaVersion` is newer than supported is still listed (without downloading) rather than discarded. |
 | R-57 | M | Downloads SHALL honour a published size cap (`N-14`): an entry above it SHALL be shown but marked unavailable with an explanation, never partially downloaded. |
 | R-58 | S | An interrupted download SHALL resume from the bytes already on disk when the server supports ranges (`Range` + `If-Range`), rather than restarting at zero; a changed object SHALL restart cleanly. |
-| R-59 | M | Entry state changes SHALL be driven by one explicit transition table with a pure, testable transition function; an illegal transition SHALL be logged and dropped, never applied. |
+| R-59 | M | Entry state changes SHALL be driven by one explicit transition table with a pure, testable transition function; an illegal transition SHALL be logged and dropped, never applied. The table is the persisted ledger, not the work driver. |
+| R-61 | M | A journey SHALL be charged to a user **at most once**, ever: re-download, delete-then-refetch, reinstall and device change SHALL never cost the user again. |
+| R-60 | M | The download work itself SHALL be expressed as data — ordered roles, retry with backoff, best-effort optional roles — driven by events (network completion, retry timer, boot/resume), never by a per-frame loop; an action that stalls SHALL be timed out by a watchdog and handed to the retry policy. |
 | R-49 | S | Any base-directory switch performed for a page SHALL set the base dir and every asset prefix together, SHALL be scoped to that page, and SHALL be restored afterwards, so a later page cannot inherit the wrong one. |
 | R-50 | M | Media SHALL fail closed: a request without a valid, short-lived, journey-scoped token SHALL be refused (403), and the bucket SHALL NOT be publicly readable. Open media SHALL be possible only behind an explicit development flag that is never set in a deployed Worker. |
 
@@ -265,7 +267,7 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 
 | id | pri | requirement |
 | -- | -- | ----------- |
-| R-44 | M | The API base URL SHALL be configurable so the app can point at a local static server serving the same URL shape as production. |
+| R-44 | M | The API base URL SHALL be configurable per target (`dev`, `stage`, `prod`) so the app can point at a local static server for development and at Cloudflare elsewhere; a mismatched or insecure target SHALL fail at boot rather than at first request. |
 | R-45 | M | A debug action SHALL reset local state (index + `journeys/`) and SHALL be reachable only in development/debug mode. |
 | R-46 | S | A fixture journey (tiny HTML + 2-second MP4) SHALL exist so download/view tests do not need 34 MB of content. |
 | R-47 | S | The app SHALL log the resolved latest source (`embedded` / `downloaded <id>`) at page build. |
@@ -290,6 +292,8 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 | N-12 | Maintainability | generated Kwik files are not edited; all new code lives under `Solar2D/custom/` (plus `build.settings` if a plugin is needed) |
 | N-13 | Secrets | the app binary contains no server credential — no Cloudflare API token, no R2 key, no signing secret; only public identifiers, URLs and the (non-boundary) inventory salt |
 | N-14 | Content size | a journey's total `bytes`, as published, SHALL stay ≤ 200 MB; anything larger is a *large artifact* with a resumable chunked downloader (design §10.7, roadmap `RD-1`), not a journey |
+| N-15 | List binding | the archive list SHALL render from one data source and update without a page rebuild; a progress tick SHALL update only the affected row, never re-render the grid |
+
 
 ---
 
@@ -326,6 +330,8 @@ These are not preferences; they shape the design.
   serves its output.
 * A-5 v1 ships on iOS plus the direct-download macOS/Windows builds and the web viewer; Android
   waits for the billing decision (`OQ-6`).
+* A-6 The archive keeps growing: new journeys arrive often enough that a one-time unlock stays a
+  fair trade. If publishing stops, the price (not the mechanism) is the thing to revisit.
 
 ---
 
@@ -347,7 +353,8 @@ Recommendations are the default the design assumes; a "no" changes the design se
 | OQ-10 | Where does the index live relative to other app state? | `index.json` at Application Support **root** (as requested), journeys under `journeys/` | R-3, R-8 |
 | OQ-11 | Which providers does v1 actually ship? | **Polar (web / macOS direct / Windows) + Apple (iOS)**; Google when Android ships. Polar is the MoR for direct builds only — not inside an App Store or Play listing | `DESIGN` §9.7 |
 | OQ-12 | Take the iOS "reader app / US external link" route so Polar can be used there too? | No for v1: Apple IAP on iOS. The route exists (books/audio/video reader apps; US storefront links post-*Epic*) but it is an App Review negotiation, not a config flag | `DESIGN` §9.7, `RS-12` |
-| OQ-13 | UI state layer: explicit `journey.on` + `list()`, or **nanostores** derived stores? | explicit for v1 — no dependency, 60 lines, already testable. Spike `S-O-1` must beat it on line count *and* leak-freedom before adoption | `JOURNEY-STORE-OPTIONS.md` §1, `RD-6` |
+| OQ-13 | UI state layer: explicit `journey.on` + `list()`, or **nanostores** derived stores? | **decided: nanostores for the archive grid** (`DESIGN` §7.3) — the editor already feeds its tables this way, so it is proven in this lineage; the downloader and FSM keep explicit state. Conditions: vendor the copy + `setTimeout` shim, derived-init canary at boot, leak test per `RD-6` | `JOURNEY-STORE-OPTIONS.md` §1, `DESIGN` §7.3 |
+| OQ-15 | Monetization model | **DECIDED 2026-12-01: single non-consumable unlock for v1** (`DESIGN` §9.8, `AD-15`) — covers all archived journeys and those published later, on every device; no ledger. Credits are out (`R-61`); per-journey products / season pass remain possible later behind `entitled(id)` | `DESIGN` §9.8 |
 | OQ-14 | Is there a guided multi-journey flow ("fetch everything", with consent/space/network branches)? | no flow in v1, therefore no BehaviorTree. Revisit only if that flow is asked for | `JOURNEY-STORE-OPTIONS.md` §2, `RD-7` |
 
 ---
