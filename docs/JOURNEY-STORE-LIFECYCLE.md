@@ -17,9 +17,10 @@ Pictures: `docs/img/journey-store-lifecycle-{a,b,c,d}.png`, rendered from the bl
 npx -y @mermaid-js/mermaid-cli -i <block>.mmd -o docs/img/journey-store-lifecycle-<x>.png -b white -s 2
 ```
 
-The blocks are the source; the PNGs are a fallback for renderers that do not draw Mermaid. Two
-settings are load-bearing for legibility and are in each block: `wrappingWidth: 520` (Mermaid's
-default 200 makes a narrow column of tall nodes) and `fontSize: 20px`. Do not go back to a
+The blocks are the source; the PNGs are a fallback for renderers that do not draw Mermaid. Three
+settings are load-bearing for legibility and are in each block: `wrappingWidth` (Mermaid's default 200
+makes a narrow column of tall nodes), `fontSize` (A and B carry long labels and run at 15px with
+`wrappingWidth: 420`; the sequence and state diagrams run at 20px), and direction. Do not go back to a
 left-to-right layout for A and B — at this node count it produces a strip 3600 px wide and 400 px
 tall, which is unreadable once a viewer fits it to the column.
 
@@ -32,7 +33,7 @@ GitHub renders these blocks itself, so a reader there never sees the PNG.
 ![publish and upload](img/journey-store-lifecycle-a.png)
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 520}, "themeVariables": {"fontSize": "20px"}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 420}, "themeVariables": {"fontSize": "15px"}}}%%
 flowchart TB
     P1["journey.html · journey.mp4 · thumb.jpg"] --> P2["journey_publish.py --src<br/>probe the mp4 · sha256 · write meta.json"]
     P2 --> P3["out/v1/<br/>journeys/[id]/ · catalog.json<br/>latest + bytes + sha256 per file"]
@@ -51,7 +52,7 @@ media is private and fails closed without a token (R-50).
 ![device: sync, download, bind, view, archive](img/journey-store-lifecycle-b.png)
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 520}, "themeVariables": {"fontSize": "20px"}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 420}, "themeVariables": {"fontSize": "15px"}}}%%
 flowchart TB
     D1["boot → sync()<br/>conditional GET, ETag"] --> D2["catalog merged into index.json<br/>every listed entry = available"]
     D2 -->|"entitled / free"| D3["download(id)<br/>§10.1 ledger: queued → downloading → verifying"]
