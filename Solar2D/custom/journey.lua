@@ -95,10 +95,19 @@ function J.boot(options)
     guard("native_dir", native_dir.install)
   end
 
-  -- 3. the directories the record talks about
+  -- 3. the directories the record talks about, and the orphans a killed transfer leaves behind.
+  --    `network.download` streams into `download-<uuid>` and only renames on "ended", so a process
+  --    death leaves a file nobody references (KNOWN-ISSUES §18). Sweep them at boot.
   guard("paths", function()
     paths.mkdir(paths.JOURNEYS_DIR())
     paths.mkdir(paths.THUMBS_DIR())
+    local swept = 0
+    for _, name in ipairs(paths.list("")) do
+      if name:match("^download%-.+") or name:match("^dl%-.+%.part$") or name:match("%.chunk$") then
+        if paths.remove(name) then swept = swept + 1 end
+      end
+    end
+    if swept > 0 then log("boot swept %d interrupted transfer file(s)", swept) end
   end)
 
   -- 4 + 5. the record
@@ -115,6 +124,16 @@ function J.boot(options)
     return J
   end
   J._index = index
+
+  -- US-9: a process death leaves `downloading`/`verifying` behind, and neither is ever persisted
+  -- as truth — demote them before anything reads the ledger.
+  local fsm = require("custom.journey.fsm")
+  for id, record in pairs(index.downloads) do
+    if fsm.bootDemote(record) then
+      guard("index_json.save", function() return index_json.save(index) end)
+      log("boot demoted id=%s to pending (interrupted)", tostring(id))
+    end
+  end
 
   local _, changes = guard("reconcile", function() return index_json.reconcile(index) end) or {}
   for _, change in ipairs(changes or {}) do log("reconcile %s", change) end

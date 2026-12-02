@@ -10,7 +10,7 @@
 
 local M = {}
 
-local SPIKE_MODE = "layers"
+local SPIKE_MODE = "download"
 
 local TAG = "[spike]"
 local AppSupport = system.ApplicationSupportDirectory
@@ -159,6 +159,27 @@ function M:didShow(UI)
         end
       end)
     end
+    return
+  end
+
+  if SPIKE_MODE == "download" then
+    local journey = require("custom.journey")
+    timer.performWithDelay(2500, function()
+      local index = journey.index()
+      local latest = index and index.catalog and index.catalog.latest
+      if not latest then log("S-3 no catalog yet") return end
+      local record = index.downloads[latest]
+      if record and record.status == "complete" then
+        log("S-3 latest=%s already complete", latest)
+        return
+      end
+      log("S-3 downloading latest=%s from status=%s", latest, tostring(record and record.status))
+      local ok, err = journey.download(latest, function(done, note, rec)
+        log("S-3 download id=%s ok=%s note=%s status=%s", latest, tostring(done),
+          tostring(note), tostring(rec and rec.status))
+      end)
+      if not ok then log("S-3 refused: %s", tostring(err)) end
+    end)
     return
   end
 

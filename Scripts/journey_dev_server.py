@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -36,6 +37,7 @@ CONTENT_TYPES = {
 }
 
 ROOT = Path("out/v1")
+RATE = 0  # bytes/second; 0 = as fast as the socket takes it (a --rate makes resume testable)
 
 
 def etag_for(path: Path) -> str:
@@ -136,6 +138,8 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
                 remaining -= len(chunk)
+                if RATE > 0:
+                    time.sleep(len(chunk) / RATE)
 
     def fail(self, code: int, message: str) -> None:
         payload = json.dumps({"error": message, "status": code}).encode()
@@ -156,8 +160,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path("out/v1"), help="tree to serve (default out/v1)")
     parser.add_argument("--port", type=int, default=8088)
     parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--rate", type=int, default=0,
+                        help="bytes per second (0 = unthrottled); a slow mp4 is how resume is tested")
     options = parser.parse_args(argv)
 
+    global RATE
+    RATE = max(0, options.rate)
     ROOT = options.root.resolve()
     if not (ROOT / "catalog.json").exists():
         print(f"warning: {ROOT}/catalog.json does not exist — run Scripts/journey_publish.py --src … first",

@@ -21,6 +21,10 @@ function M.new(deps)
   return self
 end
 
+local function log_note(fmt, ...)
+  print("[journey] " .. string.format(fmt, ...))
+end
+
 local function headers_table(raw)
   local out = {}
   for key, value in pairs(raw or {}) do
@@ -75,7 +79,7 @@ end
 -- `onDone(ok, { bytes = n, name = …, resumable = bool }, note, err)`
 function self_download(self, options, onDone)
   local target = options.role and paths.rolePath(options.id, options.role) or options.relative
-  local partial = paths.partial(target)
+  local partial = options.tempName or paths.partial(target)
   local already = paths.size(partial) or 0
   local expected = tonumber(options.bytes)
 
@@ -90,13 +94,27 @@ function self_download(self, options, onDone)
     headers["If-Range"] = options.etag
   end
 
-  -- network.download writes a whole file; anything with an offset or a big body goes through the
-  -- chunked path so a kill costs the missing tail, never the finished head.
-  if already > 0 or (expected and expected > (options.chunkThreshold or 8 * 1024 * 1024)) then
+  -- KNOWN-ISSUES §18: neither `network.request` (no callback for a 206) nor a chunked
+  -- `network.download` (the file is not on disk when the event fires) works on this build, so a
+  -- transfer is one `network.download` and a killed one restarts from zero. The ledger still tells
+  -- the truth: pending → retry → complete. `options.preferChunked` keeps the append path reachable
+  -- for a device run without pretending it is the default here.
+  if already > 0 and not options.preferChunked then
+    log_note("resume unsupported on this build — restarting %s from zero", tostring(target))
+    paths.remove(partial)
+    already = 0
+  end
+  if options.preferChunked and (already > 0 or (expected and expected > (options.chunkThreshold
+      or 8 * 1024 * 1024))) then
     return self:_chunked(options, onDone, target, partial, already)
   end
 
   local function listener(event)
+    if options.debug then
+      print(string.format("[journey] dl phase=%s status=%s error=%s transferred=%s total=%s",
+        tostring(event.phase), tostring(event.status), tostring(event.isError),
+        tostring(event.bytesTransferred), tostring(event.total)))
+    end
     if event.phase == "began" then
       if options.onBegan then options.onBegan() end
     elseif event.phase == "progress" then
@@ -109,6 +127,7 @@ function self_download(self, options, onDone)
       if event.isError or (expected and event.total and event.total ~= expected) then
         return onDone(false, { name = target }, "network", "transfer incomplete")
       end
+      paths.mkdir(target:match("^(.*)/[^/]+$") or "")
       paths.remove(target)
       local renamed, err = paths.rename(partial, target)
       if not renamed then return onDone(false, { name = target }, "commit", err) end
@@ -118,6 +137,7 @@ function self_download(self, options, onDone)
     end
   end
 
+  paths.mkdir(partial:match("^(.*)/[^/]+$") or "")
   local handle = self.network.download(options.url, "GET", listener, partial,
     options.baseDir or system.ApplicationSupportDirectory, headers)
   if not handle then
@@ -128,62 +148,61 @@ function self_download(self, options, onDone)
 end
 
 --- Append-only transfer with `Range`, so the file on disk is always what was received.
+-- Each window is fetched with `network.download` (which does work here) into a chunk file, then
+-- appended and deleted: `network.request` never called its listener back for a 206 in this build
+-- (KNOWN-ISSUES §18), and the whole point of the chunk is to bound memory, not to stream into it.
 function self_chunked(self, options, onDone, target, partial, already)
   local total = tonumber(options.bytes) or 0
   local chunk = (options.chunkBytes or (4 * 1024 * 1024))
   local offset = already
+  local chunkFile = partial .. ".chunk"
 
   if offset == 0 then paths.remove(partial) end
 
+  local function finish()
+    paths.remove(chunkFile)
+    paths.mkdir(target:match("^(.*)/[^/]+$") or "")
+    paths.remove(target)
+    local ok, err = paths.rename(partial, target)
+    if not ok then return onDone(false, { name = target }, "commit", err) end
+    onDone(true, { bytes = paths.size(target) or 0, name = target, resumable = true }, nil)
+  end
+
   local function step()
-    if total > 0 and offset >= total then
-      paths.remove(target)
-      local ok, err = paths.rename(partial, target)
-      if not ok then return onDone(false, { name = target }, "commit", err) end
-      return onDone(true, { bytes = paths.size(target) or 0, name = target, resumable = true }, nil)
-    end
+    if total > 0 and offset >= total then return finish() end
 
+    local last = chunk - 1
+    if total > 0 and offset + last >= total then last = total - offset - 1 end
     local headers = headers_table(options.headers)
-    if offset > 0 then headers["Range"] = "bytes=" .. offset .. "-" end
-    if options.etag then headers["If-Range"] = options.etag end
+    headers["Range"] = "bytes=" .. offset .. "-" .. (offset + last)
 
+    paths.remove(chunkFile)
     local function listener(event)
-      if event.isError then
+      if event.phase ~= "ended" then return end
+      paths.mkdir(partial:match("^(.*)/[^/]+$") or "")
+      local got = paths.read(chunkFile)
+      paths.remove(chunkFile)
+      if event.isError or not got or #got == 0 then
         return onDone(false, { name = target, partial = partial }, "network",
           tostring(event.status))
       end
-      if event.status == 416 then
-        -- nothing left to send: the tail we hold is the whole object
-        paths.remove(target)
-        local ok, err = paths.rename(partial, target)
-        if not ok then return onDone(false, { name = target }, "commit", err) end
-        return onDone(true, { bytes = paths.size(target) or 0, name = target }, nil)
+      local existing = paths.read(partial) or ""
+      local written, err = paths.write(partial, existing .. got)
+      if not written then
+        return onDone(false, { name = target }, "space", err)
       end
-      if event.status ~= 200 and event.status ~= 206 then
-        return onDone(false, { name = target, partial = partial }, "http", tostring(event.status))
-      end
-      if event.status == 200 and offset > 0 then
-        -- the object changed under us (If-Range refused): start over rather than glue two versions
-        offset = 0
-        paths.remove(partial)
-      end
-      if event.response and #event.response > 0 then
-        -- append: read what is there, then write it back with the new bytes
-        local existing = paths.read(partial) or ""
-        local written, err = paths.write(partial, existing .. event.response)
-        if not written then
-          return onDone(false, { name = target }, "space", err)
-        end
-        offset = offset + #event.response
-      end
+      offset = offset + #got
       if options.onProgress then options.onProgress(offset, total) end
+      if total > 0 and offset > total then
+        return onDone(false, { name = target, partial = partial }, "http", "server sent too much")
+      end
       timer.performWithDelay(0, step)
     end
 
-    local handle = self.network.request(options.url, "GET", listener,
-      { headers = headers, timeout = options.timeoutMs, body = nil })
+    local handle = self.network.download(options.url, "GET", listener, chunkFile,
+      options.baseDir or system.ApplicationSupportDirectory, { headers = headers })
     if not handle then
-      return onDone(false, { name = target, partial = partial }, "network", "request refused")
+      return onDone(false, { name = target, partial = partial }, "network", "download refused")
     end
     self.handles[#self.handles + 1] = handle
   end

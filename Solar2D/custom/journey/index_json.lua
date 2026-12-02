@@ -55,6 +55,11 @@ local function normalize(index)
   index.thumbs = index.thumbs or {}
   index.ui = index.ui or {}
   if type(index.catalog.journeys) ~= "table" then index.catalog.journeys = {} end
+  -- §4.3 calls the rest state "partial"; the ledger (design §10.8) calls it "available". One name
+  -- in memory, so `fsm.next` never sees a state it does not know.
+  for _, record in pairs(index.downloads) do
+    if record.status == "partial" then record.status = "available" end
+  end
   if index.entitlement.active == nil then index.entitlement.active = false end
   if index.ui.lastKind == nil then index.ui.lastKind = "html" end
   return index
@@ -123,35 +128,45 @@ function M.reconcile(index)
         meta = ok and type(decoded) == "table" and decoded or nil
       end
       if meta and meta.files and meta.files.html then
-        local htmlPath = paths.join(dir, "journey.html")
-        local size = paths.size(htmlPath)
-        local expected = tonumber(meta.files.html.bytes)
-        local complete = size ~= nil and expected ~= nil and size == expected
+        -- `complete` means EVERY declared role is on disk at the declared size (R-14). Checking
+        -- only the html promoted a half-downloaded journey to complete (measured: an interrupted
+        -- mp4 left `complete` with files = {html, meta}).
+        local present, missingRole = {}, nil
+        for role, ref in pairs(meta.files or {}) do
+          if role ~= "thumb" then
+            local relative = paths.join(dir, paths.fileName(role) or role)
+            local size = paths.size(relative)
+            local expected = tonumber(ref.bytes)
+            if size and expected and size == expected then
+              present[role] = { name = paths.fileName(role), bytes = size, sha256 = ref.sha256,
+                                verified = false }
+            else
+              missingRole = missingRole or role
+            end
+          end
+        end
+        local complete = (missingRole == nil) and present.html ~= nil
         if not record then
           index.downloads[id] = {
             id = id,
             date = meta.date or id,
             title = meta.title or id,
-            status = complete and "complete" or "partial",
+            status = complete and "complete" or "available",
             source = "recovered",
-            files = {},
+            files = present,
             downloadedAt = nil,
-            -- `complete and nil or "…"` is always the string: (nil or x) == x. Write it as a branch.
-            lastError = (not complete) and "folder recovered, size mismatch" or nil,
+            lastError = (not complete) and ("recovered without " .. tostring(missingRole)) or nil,
           }
-          for role, ref in pairs(meta.files or {}) do
-            index.downloads[id].files[role] = {
-              name = paths.fileName(role),
-              bytes = tonumber(ref.bytes),
-              sha256 = ref.sha256,
-              verified = false,
-            }
-          end
           changes[#changes + 1] = "adopted " .. id .. " (" .. index.downloads[id].status .. ")"
         elseif record.status ~= "complete" and complete then
           record.status = "complete"
+          record.files = present
           record.lastError = nil
           changes[#changes + 1] = "promoted " .. id .. " to complete"
+        elseif record.status == "complete" and not complete then
+          record.status = "available"
+          record.lastError = "recovered without " .. tostring(missingRole)
+          changes[#changes + 1] = "demoted " .. id .. " (missing " .. tostring(missingRole) .. ")"
         end
       elseif not record then
         changes[#changes + 1] = "ignored " .. id .. " (no readable meta.json)"
@@ -160,8 +175,8 @@ function M.reconcile(index)
   end
 
   for id, record in pairs(index.downloads) do
-    if not seen[id] and (record.status == "complete" or record.status == "partial") then
-      record.status = "partial"
+    if not seen[id] and (record.status == "complete" or record.status == "available") then
+      record.status = "available"
       record.lastError = "files are gone"
       changes[#changes + 1] = "demoted " .. id .. " (files are gone)"
     end

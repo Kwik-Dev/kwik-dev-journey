@@ -106,8 +106,33 @@ return {
     fake.put("journeys/2026-12-01/meta.json", meta_body("2026-12-01", 999))
     fake.put("journeys/2026-12-01/journey.html", "short")
     local index = index_json.reconcile(index_json.empty())
-    t.eq(index.downloads["2026-12-01"].status, "partial")
-    t.contains(index.downloads["2026-12-01"].lastError, "size mismatch")
+    t.eq(index.downloads["2026-12-01"].status, "available")
+    t.contains(index.downloads["2026-12-01"].lastError, "recovered without html")
+    t.deep_eq(index.downloads["2026-12-01"].files, {}, "nothing is claimed to be on disk")
+  end,
+
+  ["a record is complete only when every declared role is on disk (R-14)"] = function(t)
+    local fake = fresh()
+    -- meta declares html AND mp4; only the html is there, as after an interrupted mp4
+    fake.put("journeys/2026-12-01/meta.json", json.encode({
+      schemaVersion = 1, id = "2026-12-01", date = "2026-12-01", title = "T",
+      publishedAt = "2026-12-01T00:00:00Z", language = "en", free = false, tags = {},
+      files = { html = { bytes = 4, sha256 = string.rep("a", 64) },
+                mp4 = { bytes = 9, sha256 = string.rep("b", 64) } },
+    }))
+    fake.put("journeys/2026-12-01/journey.html", "html")
+    local index = index_json.reconcile(index_json.empty())
+    t.eq(index.downloads["2026-12-01"].status, "available")
+    t.contains(index.downloads["2026-12-01"].lastError, "recovered without mp4")
+
+    -- a complete record that lost its mp4 is demoted, not trusted
+    fake.put("journeys/2026-12-01/journey.mp4", "ninebytes")
+    local promoted = index_json.reconcile(index)
+    t.eq(promoted.downloads["2026-12-01"].status, "complete")
+    fake.state.files["/APPSUPPORT/journeys/2026-12-01/journey.mp4"] = nil
+    local demoted = index_json.reconcile(promoted)
+    t.eq(demoted.downloads["2026-12-01"].status, "available")
+    t.contains(demoted.downloads["2026-12-01"].lastError, "recovered without mp4")
   end,
 
   ["reconcile demotes a record whose files are gone"] = function(t)
@@ -116,7 +141,7 @@ return {
     index.downloads["2026-12-01"] = { id = "2026-12-01", status = "complete", files = {} }
     local changes
     index, changes = index_json.reconcile(index)
-    t.eq(index.downloads["2026-12-01"].status, "partial")
+    t.eq(index.downloads["2026-12-01"].status, "available")
     t.eq(index.downloads["2026-12-01"].lastError, "files are gone")
     t.contains(changes[1], "demoted")
   end,

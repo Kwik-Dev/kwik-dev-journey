@@ -46,6 +46,8 @@ local specs = {
   "tests.index_json_spec",
   "tests.catalog_spec",
   "tests.stores_spec",
+  "tests.fsm_spec",
+  "tests.bt_spec",
 }
 
 for _, name in ipairs(specs) do

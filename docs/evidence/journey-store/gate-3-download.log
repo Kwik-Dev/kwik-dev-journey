@@ -1,0 +1,11 @@
+journeySpike.lua:24	[spike]	S-3 downloading latest=2026-01-01 from status=nil
+downloader.lua:20	[journey] fsm id=2026-01-01 available --queued--> pending
+downloader.lua:20	[journey] fsm id=2026-01-01 pending --download--> downloading
+downloader.lua:20	[journey] commit id=2026-01-01 role=meta bytes=650 verified=true
+downloader.lua:20	[journey] commit id=2026-01-01 role=html bytes=1192 verified=true
+downloader.lua:20	[journey] commit id=2026-01-01 role=mp4 bytes=17071 verified=true
+downloader.lua:20	[journey] fsm id=2026-01-01 downloading --received--> verifying
+downloader.lua:20	[journey] fsm id=2026-01-01 verifying --ok--> complete
+downloader.lua:20	[journey] download id=2026-01-01 result=complete note=complete
+journeySpike.lua:24	[spike]	S-3 download id=2026-01-01 ok=true note=complete status=complete
+downloader.lua:20	[journey] thumb id=2026-01-01 ok

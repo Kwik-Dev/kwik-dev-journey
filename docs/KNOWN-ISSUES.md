@@ -373,3 +373,50 @@ archive lock itself until they pressed Restore. The store therefore uses one sta
 
 **Verdict.** Worked around by policy, recorded here so nobody "improves" it back into a per-build
 value.
+
+## 18. `network.download` stages into its own temp file, so a killed transfer cannot be resumed — `open`
+
+**Symptom.** A journey killed mid-`mp4` left `index.json` at `downloading` and **no** `.part` file
+anywhere in Application Support, so there was nothing for a `Range` request to continue from.
+
+**Evidence.** After a kill at ~15 MB of a 65 MB clip the sandbox held:
+
+```
+download-E33DA988-5B58-4DC9-8A73-4D77381A2BF7   19595264 bytes
+[journey] fsm id=2026-02-01 … downloading
+files = { html, meta }        ← the mp4 was never committed
+```
+
+`network.download` streams into `download-<uuid>` in `baseDir` and only renames it to the requested
+filename on the `ended` event. The uuid is generated per call, so the next run cannot find the
+bytes, and the name it *does* ask for never exists mid-flight.
+
+**The append path that should have solved it fails on this build too.**
+`remote._chunked` fetches `Range: bytes=N-M` windows and appends them. On the Simulator:
+
+* `network.request` with a bounded `Range` **never calls its listener back** (no `ended`, no error,
+  no timeout event) — the only log line was the request being started;
+* `network.download` into a chunk file *does* call back, but the chunk file is not on disk yet when
+  the event fires, so every window read back empty.
+
+**Consequence, and what ships.** v1 downloads with one `network.download` and, when a `.part` exists
+from an older run, deletes it and restarts from zero (`remote.download` logs
+`resume unsupported on this build — restarting … from zero`). The ledger is unaffected: `US-9`'s
+guarantee is that a kill leaves `pending` and a retry succeeds, which it does — it just costs a
+re-download. `R-58`'s Range resume stays in `remote._chunked` behind `preferChunked` for a device
+run, where the platform API is the real `NSURLSession` and not this Simulator shim.
+
+**Boot hygiene.** Each killed attempt leaves one `download-<uuid>` behind, so `journey.boot` sweeps
+`download-*`, `dl-*.part` and `*.chunk` from Application Support and logs
+`[journey] boot swept 1 interrupted transfer file(s)`.
+
+**Two more measured during the same gate.**
+
+1. **`complete` must check every declared role.** The first reconcile promoted a half-downloaded
+   journey to `complete` because it only compared the html's size against `meta.json` (R-14 says
+   every mandatory role). It now walks every role in `meta.files` and demotes a record whose mp4
+   vanished, with `lastError = "recovered without mp4"`.
+2. **A node resolved inside its own tick needs a re-tick.** `bt.action` claims the pending slot
+   before running, because a cached thumbnail answers synchronously: the result was stored and
+   nobody ever sent the next event (`bb.__again`). The thumbnail is now fire-and-forget — it is
+   artwork, not part of the journey (R-60) — so the tree never waits on it at all.

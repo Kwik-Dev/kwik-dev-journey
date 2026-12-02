@@ -334,8 +334,11 @@ stateDiagram-v2
     [*] --> available
 
     available --> downloading: download(id)
+    available --> pending: queued (waiting behind another journey)
+    available --> [*]: delete(id)
     downloading --> verifying: file received
     downloading --> pending: cancel / suspend / process killed
+    downloading --> failed: network · timeout · 403
 
     verifying --> complete: bytes ok, sha256 ok when ≤ 32 MB
     verifying --> retrying: short read · 5xx · timeout
@@ -345,8 +348,11 @@ stateDiagram-v2
     retrying --> failed: attempts exhausted
 
     pending --> downloading: user retry
+    pending --> available: drop (queue cleared)
+    pending --> [*]: delete(id)
     failed --> downloading: user retry
     failed --> available: publisher fixed it (catalog changed)
+    failed --> [*]: delete(id)
 
     complete --> stale: catalog bytes/sha differ
     stale --> downloading: UPDATE
