@@ -56,8 +56,8 @@ end
 --- `resize`, KNOWN-ISSUES §19), so the size has to be on `layerProps` BEFORE the scene builds it,
 --- which is what `slotLayout()` writes and what this module then reports to the page chrome.
 local function contentMetrics()
-  local w = display.actualContentWidth or display.contentWidth
-  local h = display.actualContentHeight or display.contentHeight
+  -- the safe area: slots must not start under a notch either
+  local _, _, w, h = require("custom.journey.ui").content()
   return w, h
 end
 
@@ -104,9 +104,9 @@ end
 --- chrome does not care which page it is drawing on. `layer_web` adds half its size to the placeholder
 --- centre (its own centre correction), so the view's centre is not the placeholder's.
 function M.authoredRects(book, page)
-  local w, h = contentMetrics()
+  local _, h = contentMetrics()
   local ox = (display.contentWidth - 480) * 0.5
-  local oy = (h - 320) * 0.5
+  local oy = ((display.actualContentHeight or display.contentHeight) - 320) * 0.5
   local out = { layout = "side" }
   local slots = {
     { key = "video", name = "video_placeholder", centre = false },
@@ -150,9 +150,11 @@ function M.slotLayout(book, page)
   local okWeb, webLayout = pcall(require, "App." .. book .. ".components." .. page
     .. ".layers.web_placeholder")
   if not (okLayout and okWeb) then return end
-  local _, h = contentMetrics()
+  -- the design band is centred in the FULL content area by the layer classes themselves, so the
+  -- layerProps written here have to use that same origin — the safe metrics decide WHERE the slot
+  -- goes, the full content decides how a content coordinate is written as a page coordinate
   local ox = (display.contentWidth - 480) * 0.5
-  local oy = (h - 320) * 0.5
+  local oy = ((display.actualContentHeight or display.contentHeight) - 320) * 0.5
   local rects = M.slotRects()
 
   local video = rects.video

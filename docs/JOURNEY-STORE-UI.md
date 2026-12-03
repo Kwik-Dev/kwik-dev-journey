@@ -53,7 +53,7 @@ All of them derive from the content area the app actually owns on the current sk
 hardcode a screen number.
 
 ```
-content = (screenOriginX, screenOriginY, actualContentWidth, actualContentHeight)
+content = (safeScreenOriginX, safeScreenOriginY, safeActualContentWidth, safeActualContentHeight)
 margin  = max(8, floor(content.w * 0.02))
 strip   = (content.x + margin, content.bottom - margin - STRIP,
            content.w - 2*margin, STRIP)                                 STRIP = 34
@@ -62,8 +62,11 @@ plate   = (content.x + margin, content.y + margin,
 surface = (content.x, content.y, content.w, content.h - margin - STRIP)  viewer only
 ```
 
-* **content** — the whole area the app draws into. A native view placed outside it is clipped or
-  lands on the skin's bezel.
+* **content** — the **safe** area, not the whole surface: `safeScreenOrigin*` / `safeActualContent*`,
+  falling back to the `actual*` values on a device with no cutout. Measured on the iPhone 12-class skin
+  as `safe=375×734 at 0,44` against `actual=375×812 at 0,0`, and on the iPhone 6 skin as `375×647 at
+  0,20` against `375×667` — the status bar is an inset too. `ui.content()` is the only reader, so every
+  region below moves with it (issue #4).
 * **strip** — a reserve in the bottom margin band of the content area, inset by the same `margin`
   on the left and right so the chips line up with the plate's edges. A native view covering it eats the taps
   (`KNOWN-ISSUES` §5), so nothing native may overlap it. Every control that must be tappable while a

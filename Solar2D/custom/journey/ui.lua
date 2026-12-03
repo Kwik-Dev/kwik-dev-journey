@@ -16,11 +16,18 @@ M.STRIP = 34
 --- clipped. `actualContent*` is the area the app actually owns on whatever skin is selected, and
 --- the bottom `M.STRIP` stays free because a native view covering it would eat the taps
 --- (KNOWN-ISSUES §5).
---- One place that knows the content area, so every region derives from the same numbers.
+--- One place that knows the area the store may draw in, so every region derives from the same numbers.
+---
+--- The SAFE area, not the content area: `actualContent*` describes the whole surface, so on a notched
+--- skin its top 44 pt are under the notch — measured on the iPhone 12-class skin as
+--- `safe=375x734 at 0,44` versus `actual=375x812 at 0,0` — and the archive's heading was drawn inside
+--- it (issue #4). `safeActualContent*` falls back to `actualContent*` on a device with no cutout.
 function M.content()
-  local w = display.actualContentWidth or display.contentWidth
-  local h = display.actualContentHeight or display.contentHeight
-  return display.screenOriginX or 0, display.screenOriginY or 0, w, h
+  local w = display.safeActualContentWidth or display.actualContentWidth or display.contentWidth
+  local h = display.safeActualContentHeight or display.actualContentHeight or display.contentHeight
+  local ox = display.safeScreenOriginX or display.screenOriginX or 0
+  local oy = display.safeScreenOriginY or display.screenOriginY or 0
+  return ox, oy, w, h
 end
 
 function M.margin()

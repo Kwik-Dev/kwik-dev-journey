@@ -174,10 +174,11 @@ function J.boot(options)
 
   local ui = require("custom.journey.ui")
   local px, py, pw, ph = ui.plate()
-  log("boot content=%.0fx%.0f actual=%.0fx%.0f origin=%.0f,%.0f plate=%.0fx%.0f at %.0f,%.0f",
-    display.contentWidth, display.contentHeight, display.actualContentWidth,
-    display.actualContentHeight, display.screenOriginX or 0, display.screenOriginY or 0,
-    pw, ph, px, py)
+  log("boot safe=%sx%s at %s,%s · actual=%sx%s at %s,%s · plate=%.0fx%.0f at %.0f,%.0f",
+    tostring(display.safeActualContentWidth), tostring(display.safeActualContentHeight),
+    tostring(display.safeScreenOriginX), tostring(display.safeScreenOriginY),
+    tostring(display.actualContentWidth), tostring(display.actualContentHeight),
+    tostring(display.screenOriginX), tostring(display.screenOriginY), pw, ph, px, py)
   log("boot schema=%d entries=%d entitled=%s catalog=%s journeys=%d target=%s provider=%s mediaToken=%s",
     J.SCHEMA, catalog.completeCount(index), tostring(gate:entitled()), "pending",
     #catalog.journeys(index), cfg.target, gate:providerName(), tostring(cfg.mediaToken))
