@@ -594,6 +594,11 @@ a bug; both cost an hour if they are rediscovered.
   `cloud__en__2026-11-28`. Pass a bare date and `catalog.find` resolves it only when it is
   unambiguous; across two sets it returns nil on purpose. `paths.lua` needs no nesting because the
   key is flat.
+* **A popover needs the page's native views hidden.** The latest page's web/video surfaces are native
+  views, so they draw above every Corona object — including the header's settings sheet and language
+  menu (the sheet was there, behind the movie). `header.render{ onModal = … }` tells the page when a
+  popover is up; `journeyLatest` sets `isVisible = false` on both layer objects and back to `true` on
+  close. The archive has no page-level native view, so it passes nothing.
 * **`ui.sets.shown` is a map, not a list.** `setShown()` writes `{ id = true }` and an empty map means
   "show every set", so never ask it for `#shown` — Lua's length operator is 0 for a string-keyed
   table, which silently turned "hide one set" into "show all" until `next(shown) == nil` replaced it.

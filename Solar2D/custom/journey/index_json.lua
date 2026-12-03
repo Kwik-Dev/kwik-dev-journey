@@ -224,6 +224,63 @@ function M.download(index, id)
   return index.downloads[id]
 end
 
+--- Re-key downloads made before sets and languages were namespaced (schema v2, issues #5/#6).
+---
+--- A v1 install holds `index.downloads["2026-11-28"]` and `journeys/2026-11-28/`. The catalog now
+--- addresses the same journey as `cloud__en__2026-11-28`, so without this every existing download
+--- would look absent and its bytes would be orphaned. Run it after a sync, when the real sets and
+--- languages are known: the folder's own `meta.json` supplies the language, and a date claimed by
+--- more than one entry (two translations) is left alone rather than guessed.
+--- @return list of "old -> new" strings for the log
+function M.migrateKeys(index, catalog)
+  local moves = {}
+  local pending = {}
+  for key, record in pairs(index.downloads or {}) do
+    local entry = catalog.find(index, key)
+    -- a bare date still resolves through the ambiguity rule, but it is not the canonical key
+    if not entry or entry.key ~= key then
+      pending[#pending + 1] = { key = key, record = record }
+    end
+  end
+  for _, item in ipairs(pending) do
+    local key, record = item.key, item.record
+    local date, language = record.date or key, nil
+    local body = paths.read(paths.join(paths.journeyDir(key), "meta.json"))
+    if body then
+      local ok, meta = pcall(json.decode, body)
+      if ok and type(meta) == "table" then
+        date = meta.date or date
+        language = meta.language
+      end
+    end
+    local match = nil
+    for _, entry in ipairs(catalog.journeys(index)) do
+      if (entry.id == key or entry.date == date) and (language == nil or entry.language == language) then
+        if match then match = false break end   -- ambiguous: never guess a translation
+        match = entry
+      end
+    end
+    if match and match.key ~= key then
+      local ok = paths.rename(paths.journeyDir(key), paths.journeyDir(match.key))
+      if ok then
+        if paths.exists(paths.thumbnail(key)) then
+          paths.rename(paths.thumbnail(key), paths.thumbnail(match.key))
+        end
+        if index.thumbs and index.thumbs[key] then
+          index.thumbs[match.key] = index.thumbs[key]
+          index.thumbs[key] = nil
+        end
+        record.id = match.key
+        record.entry = nil
+        index.downloads[match.key] = record
+        index.downloads[key] = nil
+        moves[#moves + 1] = key .. " -> " .. match.key
+      end
+    end
+  end
+  return moves
+end
+
 function M.setThumb(index, id, thumb)
   if thumb then index.thumbs[id] = thumb else index.thumbs[id] = nil end
 end

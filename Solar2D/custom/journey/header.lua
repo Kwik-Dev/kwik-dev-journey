@@ -27,18 +27,28 @@ M.TITLE_Y = 38
 -- Endonyms: a language is offered in its own language, which is what a user recognises.
 local LANG_NAMES = { en = "English", ja = "日本語" }
 
-local state = { group = nil, opts = nil, menuOpen = false, sheetOpen = false }
+local state = { group = nil, opts = nil, menuOpen = false, sheetOpen = false, autoSetDone = false }
 
 local function log(fmt, ...)
   print("[journey] header " .. string.format(fmt, ...))
 end
 
 local function journey() return require("custom.journey") end
+
+--- Tell the page whether a popover is up, so it can hide native views (they draw above everything).
+local function notifyModal(opts)
+  if opts and opts.onModal then
+    local ok, err = pcall(opts.onModal, state.menuOpen == true or state.sheetOpen == true)
+    if not ok then log("onModal failed: %s", tostring(err)) end
+  end
+end
 local function indexJson() return require("custom.journey.index_json") end
 
 function M.reset()
   state.menuOpen = false
   state.sheetOpen = false
+  state.autoSetDone = false
+  notifyModal(state.opts)
   if state.group then state.group:removeSelf() state.group = nil end
   state.opts = nil
 end
@@ -57,6 +67,7 @@ local function languageMenu(parent, anchorX, topY, langs, active, opts)
       label = (lang == active) and ("● " .. (LANG_NAMES[lang] or lang)) or (LANG_NAMES[lang] or lang),
       onTap = function()
         state.menuOpen = false
+        notifyModal(opts)
         catalog.setLang(journey().index(), lang)
         indexJson().save(journey().index())
         journey().stores():refresh()
@@ -154,6 +165,7 @@ local function settingsSheet(parent, opts)
     onTap = function()
       state.sheetOpen = false
       M.render(opts)
+      notifyModal(opts)
     end }
   parent:insert(done)
 end
@@ -161,7 +173,19 @@ end
 --- Open the settings sheet without a tap (the scripted gate's door).
 function M.settings()
   state.sheetOpen = true
-  if state.opts then M.render(state.opts) end
+  if state.opts then
+    M.render(state.opts)
+    notifyModal(state.opts)
+  end
+end
+
+--- Open the language dropdown without a tap (the scripted gate's door).
+function M.language()
+  state.menuOpen = true
+  if state.opts then
+    M.render(state.opts)
+    notifyModal(state.opts)
+  end
 end
 
 -- ------------------------------------------------------------------ the band
@@ -195,6 +219,7 @@ function M.render(opts)
     local chip = ui.chip{ x = offset + 18, y = 0, width = 36, height = M.BAR_H,
       label = (set.abbr ~= "" and set.abbr or "•"),
       fill = selected and { 0.16, 0.19, 0.24, 0.95 } or { 0.72, 0.73, 0.75, 0.95 },
+      labelColour = selected and { 1, 1, 1 } or { 0.16, 0.18, 0.22 },
       onTap = function()
         if locked then return log("set bar locked while downloading") end
         if set.id == active then return end
@@ -240,6 +265,7 @@ function M.render(opts)
         if locked then return log("language locked while downloading") end
         state.menuOpen = not state.menuOpen
         M.render(opts)
+        notifyModal(opts)
       end }
     group:insert(globe)
   end
@@ -269,6 +295,20 @@ function M.render(opts)
   end
   log("bar sets=%d active=%s lang=%s new=%s locked=%s", #sets, tostring(active), activeLang,
     tostring(set and catalog.setHasNew(index, set.id) or false), tostring(locked))
+
+  -- scripted evidence runs: a set switch without a tap (the Simulator delivers none, §19)
+  local autoSet = rawget(require("env"), "journeyAutoSet")
+  if autoSet and autoSet ~= active and not state.autoSetDone and catalog.set(index, autoSet) then
+    state.autoSetDone = true
+    timer.performWithDelay(900, function()
+      log("auto: set -> %s", tostring(autoSet))
+      catalog.setActiveSet(index, autoSet)
+      indexJson().save(index)
+      journey().stores():refresh()
+      require("custom.journey.viewer").close()
+      if opts.onChange then opts.onChange("set", autoSet) end
+    end)
+  end
 
   if state.menuOpen and #langs > 1 then
     languageMenu(group, x + w - 62, y + M.BAR_Y + M.BAR_H + 8, langs, activeLang, opts)

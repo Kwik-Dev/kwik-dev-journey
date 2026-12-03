@@ -94,7 +94,12 @@ function M.chip(options)
     parent = group, text = options.label or "", x = options.x, y = options.y,
     font = native.systemFontBold, fontSize = options.fontSize or 11,
   }
-  label:setFillColor(1, 1, 1)
+  -- a light chip needs dark ink: white-on-grey was invisible (the set bar's unselected
+  -- abbreviations read as blank in the Simulator)
+  local ink = options.labelColour
+  label:setFillColor(ink and ink[1] or 1, ink and ink[2] or 1, ink and ink[3] or 1)
+  -- the label must never eat the tap meant for the plate underneath it
+  label.isHitTestable = false
   if options.onTap then
     background:addEventListener("tap", function() options.onTap() end)
     background.isHitTestable = true

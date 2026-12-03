@@ -36,6 +36,46 @@ return {
     t.deep_eq(index.ui.sets.shown, {})
   end,
 
+  ["a v1 download is re-keyed once the sets are known"] = function(t)
+    fresh()
+    local catalog = require("custom.journey.catalog")
+    paths.mkdir(paths.journeyDir("2026-11-28"))
+    paths.write(paths.join(paths.journeyDir("2026-11-28"), "meta.json"),
+      json.encode({ id = "2026-11-28", date = "2026-11-28", language = "en", title = "T" }))
+    paths.write(paths.thumbnail("2026-11-28"), "jpg")
+    local index = index_json.empty()
+    index.downloads["2026-11-28"] = { id = "2026-11-28", date = "2026-11-28",
+      status = "complete", files = {} }
+    index.thumbs["2026-11-28"] = { name = "2026-11-28.jpg" }
+    index.catalog = { sets = { { id = "cloud", abbr = "CS", title = "Cloud sandbox",
+      latest = "2026-11-28", journeys = { { id = "2026-11-28", date = "2026-11-28",
+        title = "T", language = "en", files = {} } } } } }
+    local moves = index_json.migrateKeys(index, catalog)
+    t.eq(#moves, 1, "one move")
+    t.is_nil(index.downloads["2026-11-28"])
+    t.eq(index.downloads["cloud__en__2026-11-28"].status, "complete")
+    t.ok(paths.exists(paths.join(paths.journeyDir("cloud__en__2026-11-28"), "meta.json")),
+      "the folder moved")
+    t.ok(paths.exists(paths.thumbnail("cloud__en__2026-11-28")), "the thumbnail moved")
+    t.is_nil(index.thumbs["2026-11-28"])
+    t.ok(index.thumbs["cloud__en__2026-11-28"] ~= nil, "the thumb record moved")
+  end,
+
+  ["an ambiguous date is left alone, not guessed"] = function(t)
+    fresh()
+    local catalog = require("custom.journey.catalog")
+    local index = index_json.empty()
+    index.downloads["2026-01-01"] = { id = "2026-01-01", date = "2026-01-01",
+      status = "complete", files = {} }
+    index.catalog = { sets = { { id = "fixtures", abbr = "FX", title = "Fixtures",
+      latest = "2026-01-01", journeys = {
+        { id = "2026-01-01", date = "2026-01-01", title = "EN", language = "en", files = {} },
+        { id = "2026-01-01", date = "2026-01-01", title = "JA", language = "ja", files = {} },
+      } } } }
+    t.eq(#index_json.migrateKeys(index, catalog), 0)
+    t.ok(index.downloads["2026-01-01"] ~= nil, "left where it was")
+  end,
+
   ["save then load round-trips"] = function(t)
     local fake = fresh()
     local index = index_json.empty()

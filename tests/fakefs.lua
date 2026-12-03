@@ -97,12 +97,36 @@ function F.new()
       return nil, "ENOENT", 2
     end,
     rename = function(from, to)
-      if not state.files[from] then return nil, "ENOENT", 2 end
       local dir = parentOf(to)
       if dir and not state.dirs[dir] then return nil, "ENOENT", 2 end
-      state.files[to] = state.files[from]
-      state.files[from] = nil
-      return true
+      if state.files[from] then
+        state.files[to] = state.files[from]
+        state.files[from] = nil
+        return true
+      end
+      -- a directory rename moves everything under it (the real os.rename does this)
+      if state.dirs[from] then
+        local files = {}
+        for key, value in pairs(state.files) do
+          if key == from or key:sub(1, #from + 1) == from .. "/" then
+            files[key] = value
+          end
+        end
+        for key, value in pairs(files) do
+          state.files[key] = nil
+          state.files[to .. key:sub(#from + 1)] = value
+        end
+        local dirs = {}
+        for key in pairs(state.dirs) do
+          if key == from or key:sub(1, #from + 1) == from .. "/" then dirs[key] = true end
+        end
+        for key in pairs(dirs) do
+          state.dirs[key] = nil
+          state.dirs[to .. key:sub(#from + 1)] = true
+        end
+        return true
+      end
+      return nil, "ENOENT", 2
     end,
     date = os.date,
     time = os.time,

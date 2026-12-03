@@ -66,8 +66,6 @@ local function buildSlotLabels()
   local catalog = require("custom.journey.catalog")
   local index = journey.index()
   local src = layers.source(index)
-  local entry = index and index.catalog
-  local record = index and index.downloads and index.downloads[src.id or ""]
   local rects = layers.currentRects(require("env").book, currentPage)
   local tint = { 0.16, 0.19, 0.24 }
 
@@ -81,9 +79,11 @@ local function buildSlotLabels()
     glyph(group, kind, rect.x + 10, rect.labelY - 8, 14, tint)
   end
 
-  local mp4 = (record and record.entry and record.entry.files and record.entry.files.mp4) or {}
-  local html = (record and record.entry and record.entry.files and record.entry.files.html) or {}
-  local catalogEntry = entry and catalog.find(index, src.id)
+  -- sizes come from the catalog entry, not from `record.entry`: a record adopted from index.json at
+  -- boot has no `entry` attached, so the captions read "0 B" after every relaunch
+  local catalogEntry = index and catalog.find(index, src.id)
+  local mp4 = (catalogEntry and catalogEntry.files and catalogEntry.files.mp4) or {}
+  local html = (catalogEntry and catalogEntry.files and catalogEntry.files.html) or {}
   local duration = catalogEntry and catalogEntry.durationSec
   local minutes = duration and string.format("%d:%02d", math.floor(duration / 60), duration % 60)
 
@@ -163,6 +163,21 @@ local function build(UI)
   label.anchorX = 1
   label:setFillColor(0.42, 0.42, 0.45)
 
+  -- a native view draws above every Corona object, so a popover over the page is invisible unless
+  -- the two page surfaces are hidden while it is up (issue #5's settings sheet, the language menu)
+  local function setNativeVisible(visible)
+    local book = require("env").book
+    for _, name in ipairs({ "web_placeholder_web", "video_placeholder_video" }) do
+      local ok, mod = pcall(require, "App." .. book .. ".components." .. currentPage .. ".layers."
+        .. name)
+      if ok and type(mod) == "table" and mod.obj then
+        local applied, err = pcall(function() mod.obj.isVisible = visible end)
+        if not applied then log("native %s visible=%s failed: %s", name, tostring(visible),
+          tostring(err)) end
+      end
+    end
+  end
+
   -- the shared header (sets + language): the same band the archive shows, so switching a set or a
   -- language here re-seats the two native layers instead of forcing a trip through the archive
   if journey.index() then
@@ -170,6 +185,10 @@ local function build(UI)
     header.render{
       parent = group,
       locked = transfer.busy == true or transfer.paused == true,
+      onModal = function(open)
+        log("modal open=%s — native surfaces visible=%s", tostring(open), tostring(not open))
+        setNativeVisible(not open)
+      end,
       onChange = function(kind, value)
         log("header %s -> %s; rebinding in place", tostring(kind), tostring(value))
         require("custom.journey.layers").rebind(require("env").book, currentPage, state_UI)
@@ -178,6 +197,20 @@ local function build(UI)
         end)
       end,
     }
+  end
+
+  -- scripted evidence runs: open the header's popovers without a tap (no synthetic taps, §19)
+  local autoHeader = rawget(require("env"), "journeyAutoHeader")
+  if autoHeader == "settings" then
+    timer.performWithDelay(1200, function()
+      log("auto: header settings")
+      header.settings()
+    end)
+  elseif autoHeader == "lang" then
+    timer.performWithDelay(1200, function()
+      log("auto: header language")
+      header.language()
+    end)
   end
 
   log("built page=%s source=%s", tostring(UI.page), tostring(src.kind))

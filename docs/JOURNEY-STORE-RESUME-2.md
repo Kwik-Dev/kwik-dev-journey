@@ -181,10 +181,20 @@ title + `NEW`, globe and gear are one band on both pages. Switching set/language
 re-seats the native layers in place (`layers.rebind`) and repaints the chrome, rather than rebuilding
 the page. The language chip is a header control, not a strip one.
 
-**Not verified in a Simulator this session.** The screens (bar, queue row, settings sheet) are
-implemented against the numbers in `UI.md` §4.2 and the scripted switches
-(`env.journeyAutoSet`, `env.journeyAutoArchive = "settings" | "cancel"`, `env.journeyAutoPause` +
-`env.journeyAutoResumeMs`) exist to capture them, but no OS-level screenshots were taken. Treat the
-gate evidence in `docs/evidence/journey-store/` as still ending at #4 until that run happens.
+**Partially verified in a Simulator** (iPhone X skin, 2026-12-03):
+
+* `header-latest-set-fixtures.png` — the shared header on `latest` with two sets (`CS`, `FX`; the
+  selected one filled), the globe, the gear, the selected title `Fixtures` + `NEW`, the page rebound
+  to `Fixtures · 2026-01-01 (en)` by `layers.rebind` (log:
+  `rebind page=latest source=downloaded id=fixtures__en__2026-01-01`), and captions reading real
+  sizes (`VIDEO · 17 kB`, `WEB · journey.html · 1 kB`).
+* `header-latest-settings.png` — the settings sheet over the latest page, with the two native
+  surfaces hidden (`modal open=true — native surfaces visible=false`), which is the fix for a
+  native view drawing above every Corona object.
+* Set switching was driven by `env.journeyAutoSet` (the Simulator delivers no synthetic tap, §19);
+  the tap handler is the same path. A v1 install's downloads were re-keyed on the first sync
+  (`cloud__en__2026-11-28`, `fixtures__en__…`), so old media is not orphaned.
+
+Still not captured: the archive's bar/queue row, pause/resume/cancel, landscape, the notched skin.
 
 Traps found: `KNOWN-ISSUES` §24 (pause is suspend+restart; ids are keys; `shown` is a map).

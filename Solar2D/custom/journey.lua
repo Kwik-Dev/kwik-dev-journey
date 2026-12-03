@@ -227,6 +227,9 @@ function J.sync(callback)
       etag = etag,
       fetchedAt = paths.stamp(),
     })
+    -- a v1 install's downloads are keyed by bare date: re-key them now that the sets exist
+    local moved = index_json.migrateKeys(index, catalog)
+    for _, move in ipairs(moved) do log("download re-keyed %s", move) end
     index_json.save(index)
     J._stores:setIndex(index, { entitled = J:entitled() })
     log("catalog=fetched sets=%d journeys=%d latest=%s", #catalog.rawSets(index),

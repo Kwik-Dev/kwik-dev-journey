@@ -10,6 +10,8 @@ env.restore = false
 -- a page transition or a viewer step for a screenshot; never set in a build.
 -- These three are commented out at rest: a plain `kwik run .` must boot to `latest` and sit
 -- still, or every manual look at the app is a scripted gate run (KNOWN-ISSUES §19).
+-- env.journeyAutoHeader = "settings"   -- open the shared header's sheet on latest
+-- env.journeyAutoSet = "fixtures"      -- switch set without a tap (header rebind gate)
 -- env.journeyAutoNav = "archive"
 -- env.journeyAutoLang = "ja"
 -- env.journeyAutoArchive = "viewerback"
