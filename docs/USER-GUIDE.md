@@ -39,6 +39,21 @@ would sit on the page's headline.
 
 ![the header in landscape](img/guide/guide-latest-landscape.png)
 
+### Landscape, in one place
+
+Rotation is a real layout change on every store screen, not a stretched portrait view. What moves:
+
+* **Header** — the set title joins the bar row (chips on the left, title next to them, globe and gear on
+  the right). `NEW` sits immediately after the title.
+* **Latest** — the movie and the report become two columns, the movie keeping 16:9, with both captions
+  on one line above their slot and both `FULL` chips under their own slot. It is a page transition
+  (`latest` ↔ `latest_landscape`) because a native view cannot be re-laid-out in place.
+* **Archive** — the plate widens; the row grid, the pager and the footer stay the same components, just
+  wider. Nothing is cropped or scrolled sideways.
+* **Viewer** — the surface is re-created at the new size (a native view has no resize), inside the
+  device's **safe area**: on a notched phone in landscape the black bands at the left and right are the
+  notch insets, and the report simply scrolls in the narrower surface.
+
 ---
 
 ## 2. The latest page
@@ -88,6 +103,11 @@ set that **is** complete (the archive still marks the newest one as `DOWNLOAD` /
 
 **Empty sets** keep the header and print `Nothing published in this set yet.` — an empty series is
 still a real series, not a hidden one.
+
+In landscape the same rows span the wider plate: thumbnail, title and badge keep their relative
+positions, so the list reads identically in both orientations.
+
+![the archive in landscape](img/guide/guide-archive-landscape.png)
 
 ---
 
@@ -196,7 +216,10 @@ the strip becomes three chips.
 
 Switching `STORY` ↔ `VIDEO` is instant: the surfaces are parked off-window rather than destroyed, so
 the report keeps its scroll position and the movie keeps its playback position. Rotation inside the
-viewer re-creates the surface at the new size (a native view cannot be resized).
+viewer re-creates the surface at the new size (a native view cannot be resized) and keeps the three
+chips in the strip.
+
+![the viewer in landscape](img/guide/guide-viewer-landscape.png)
 
 ---
 

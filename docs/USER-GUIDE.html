@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>USER-GUIDE.md</title>
+<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
+
+<style>
+/* https://github.com/microsoft/vscode/blob/master/extensions/markdown-language-features/media/markdown.css */
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+body {
+	font-family: var(--vscode-markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif);
+	font-size: var(--vscode-markdown-font-size, 14px);
+	padding: 0 26px;
+	line-height: var(--vscode-markdown-line-height, 22px);
+	word-wrap: break-word;
+}
+
+#code-csp-warning {
+	position: fixed;
+	top: 0;
+	right: 0;
+	color: white;
+	margin: 16px;
+	text-align: center;
+	font-size: 12px;
+	font-family: sans-serif;
+	background-color:#444444;
+	cursor: pointer;
+	padding: 6px;
+	box-shadow: 1px 1px 1px rgba(0,0,0,.25);
+}
+
+#code-csp-warning:hover {
+	text-decoration: none;
+	background-color:#007acc;
+	box-shadow: 2px 2px 2px rgba(0,0,0,.25);
+}
+
+body.scrollBeyondLastLine {
+	margin-bottom: calc(100vh - 22px);
+}
+
+body.showEditorSelection .code-line {
+	position: relative;
+}
+
+body.showEditorSelection .code-active-line:before,
+body.showEditorSelection .code-line:hover:before {
+	content: "";
+	display: block;
+	position: absolute;
+	top: 0;
+	left: -12px;
+	height: 100%;
+}
+
+body.showEditorSelection li.code-active-line:before,
+body.showEditorSelection li.code-line:hover:before {
+	left: -30px;
+}
+
+.vscode-light.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.15);
+}
+
+.vscode-light.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.40);
+}
+
+.vscode-light.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-dark.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.4);
+}
+
+.vscode-dark.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.60);
+}
+
+.vscode-dark.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-high-contrast.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 160, 0, 0.7);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 160, 0, 1);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+img {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+a {
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+a:focus,
+input:focus,
+select:focus,
+textarea:focus {
+	outline: 1px solid -webkit-focus-ring-color;
+	outline-offset: -1px;
+}
+
+hr {
+	border: 0;
+	height: 2px;
+	border-bottom: 2px solid;
+}
+
+h1 {
+	padding-bottom: 0.3em;
+	line-height: 1.2;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+}
+
+h1, h2, h3 {
+	font-weight: normal;
+}
+
+table {
+	border-collapse: collapse;
+}
+
+table > thead > tr > th {
+	text-align: left;
+	border-bottom: 1px solid;
+}
+
+table > thead > tr > th,
+table > thead > tr > td,
+table > tbody > tr > th,
+table > tbody > tr > td {
+	padding: 5px 10px;
+}
+
+table > tbody > tr + tr > td {
+	border-top: 1px solid;
+}
+
+blockquote {
+	margin: 0 7px 0 5px;
+	padding: 0 16px 0 10px;
+	border-left-width: 5px;
+	border-left-style: solid;
+}
+
+code {
+	font-family: Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace, "Droid Sans Fallback";
+	font-size: 1em;
+	line-height: 1.357em;
+}
+
+body.wordWrap pre {
+	white-space: pre-wrap;
+}
+
+pre:not(.hljs),
+pre.hljs code > div {
+	padding: 16px;
+	border-radius: 3px;
+	overflow: auto;
+}
+
+pre code {
+	color: var(--vscode-editor-foreground);
+	tab-size: 4;
+}
+
+/** Theming */
+
+.vscode-light pre {
+	background-color: rgba(220, 220, 220, 0.4);
+}
+
+.vscode-dark pre {
+	background-color: rgba(10, 10, 10, 0.4);
+}
+
+.vscode-high-contrast pre {
+	background-color: rgb(0, 0, 0);
+}
+
+.vscode-high-contrast h1 {
+	border-color: rgb(0, 0, 0);
+}
+
+.vscode-light table > thead > tr > th {
+	border-color: rgba(0, 0, 0, 0.69);
+}
+
+.vscode-dark table > thead > tr > th {
+	border-color: rgba(255, 255, 255, 0.69);
+}
+
+.vscode-light h1,
+.vscode-light hr,
+.vscode-light table > tbody > tr + tr > td {
+	border-color: rgba(0, 0, 0, 0.18);
+}
+
+.vscode-dark h1,
+.vscode-dark hr,
+.vscode-dark table > tbody > tr + tr > td {
+	border-color: rgba(255, 255, 255, 0.18);
+}
+
+</style>
+
+<style>
+/* Tomorrow Theme */
+/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
+/* Original theme - https://github.com/chriskempson/tomorrow-theme */
+
+/* Tomorrow Comment */
+.hljs-comment,
+.hljs-quote {
+	color: #8e908c;
+}
+
+/* Tomorrow Red */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-regexp,
+.hljs-deletion {
+	color: #c82829;
+}
+
+/* Tomorrow Orange */
+.hljs-number,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-literal,
+.hljs-type,
+.hljs-params,
+.hljs-meta,
+.hljs-link {
+	color: #f5871f;
+}
+
+/* Tomorrow Yellow */
+.hljs-attribute {
+	color: #eab700;
+}
+
+/* Tomorrow Green */
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+	color: #718c00;
+}
+
+/* Tomorrow Blue */
+.hljs-title,
+.hljs-section {
+	color: #4271ae;
+}
+
+/* Tomorrow Purple */
+.hljs-keyword,
+.hljs-selector-tag {
+	color: #8959a8;
+}
+
+.hljs {
+	display: block;
+	overflow-x: auto;
+	color: #4d4d4c;
+	padding: 0.5em;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: bold;
+}
+</style>
+
+<style>
+/*
+ * Markdown PDF CSS
+ */
+
+ body {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif, "Meiryo";
+	padding: 0 12px;
+}
+
+pre {
+	background-color: #f8f8f8;
+	border: 1px solid #cccccc;
+	border-radius: 3px;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+pre:not(.hljs) {
+	padding: 23px;
+	line-height: 19px;
+}
+
+blockquote {
+	background: rgba(127, 127, 127, 0.1);
+	border-color: rgba(0, 122, 204, 0.5);
+}
+
+.emoji {
+	height: 1.4em;
+}
+
+code {
+	font-size: 14px;
+	line-height: 19px;
+}
+
+/* for inline code */
+:not(pre):not(.hljs) > code {
+	color: #C9AE75; /* Change the old color so it seems less like an error */
+	font-size: inherit;
+}
+
+/* Page Break : use <div class="page"/> or <div class="page"></div> to insert page break
+-------------------------------------------------------- */
+.page {
+	page-break-after: always;
+}
+
+</style>
+
+<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
+          ? 'dark'
+          : 'default'
+    });
+  </script>
+<h1 id="journey-store--user-guide">Journey Store — user guide</h1>
+<p>The Journey Store is a small paid library shipped inside the Kwik book. A <strong>journey</strong> is one recorded
+session: a <strong>report</strong> (its own HTML page) and a <strong>recording</strong> of that report being scrolled (an MP4).
+Journeys are published in <strong>sets</strong> — one series per topic or season — and each journey exists in one or
+more <strong>languages</strong>.</p>
+<p>There are two screens, and they share one header:</p>
+<ul>
+<li><strong>Latest</strong> — the newest journey you can open, shown as a page: title, one sentence, the movie and the
+report.</li>
+<li><strong>Archive</strong> — every journey in the selected set, with what is on this device and what is not.</li>
+</ul>
+<p>Everything is stored on the device and works offline once a journey is downloaded. There is no account
+and no sign-in: the purchase is the platform store's (Apple in-app purchase, or a licence key in builds
+that use Polar).</p>
+<blockquote>
+<p>These screenshots are from the iPhone X-class skin (<code>1125×2436</code>, notched). The layout is derived from
+the device's safe area, so the same components appear on any skin — only the margins change.</p>
+</blockquote>
+<hr>
+<h2 id="1-the-header-both-screens">1. The header (both screens)</h2>
+<p><img src="img/guide/guide-latest.png" alt="the header on the latest page"></p>
+<table>
+<thead>
+<tr>
+<th>component</th>
+<th>what it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Set abbreviations</strong> (<code>CS</code>, <code>FX</code>, …)</td>
+<td>One chip per published set, in the order you chose in settings. The <strong>filled</strong> chip is the set being shown. Tap another chip to switch; the archive rows and the latest page follow. The bar <strong>scrolls horizontally</strong> (drag) when there are more sets than fit.</td>
+</tr>
+<tr>
+<td><strong>Selected set title</strong> (<code>Cloud sandbox</code>)</td>
+<td>The full name of the current set. <code>NEW</code> appears next to it when that set's newest journey has <strong>not</strong> been downloaded on this device yet.</td>
+</tr>
+<tr>
+<td><strong>Globe</strong> (<code>🌐 EN</code>)</td>
+<td>The reading language. Tap to open the list of languages the publisher actually has, each named in its own language (<code>English</code>, <code>日本語</code>). The choice is per device and survives a relaunch.</td>
+</tr>
+<tr>
+<td><strong>Gear</strong> (<code>⚙</code>)</td>
+<td>Set settings: which sets appear in the bar and in what order (see §7).</td>
+</tr>
+</tbody>
+</table>
+<p>All of it is <strong>locked while a download is running</strong> — one transfer at a time, so the set cannot change
+underneath it. The queue row (§6) is the way out.</p>
+<p>In landscape the header collapses to a single row — chips, title, globe, gear — because a second row
+would sit on the page's headline.</p>
+<p><img src="img/guide/guide-latest-landscape.png" alt="the header in landscape"></p>
+<hr>
+<h2 id="2-the-latest-page">2. The latest page</h2>
+<p><img src="img/guide/guide-latest.png" alt="the latest page"></p>
+<table>
+<thead>
+<tr>
+<th>component</th>
+<th>what it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Headline</strong></td>
+<td>The bound journey's title, from the catalog. It is not editable in the app.</td>
+</tr>
+<tr>
+<td><strong>Description</strong></td>
+<td>One sentence about the journey, from the catalog. Journeys without one simply have no line.</td>
+</tr>
+<tr>
+<td><strong><code>VIDEO</code> slot</strong></td>
+<td>The recording, played natively. Caption: <code>VIDEO · size · duration</code> — how big the file is and how long it runs.</td>
+</tr>
+<tr>
+<td><strong><code>▶ FULL</code></strong> (under the movie)</td>
+<td>Opens the recording full-screen.</td>
+</tr>
+<tr>
+<td><strong><code>WEB</code> slot</strong></td>
+<td>The journey's own report, rendered by the device's web view. Caption: <code>WEB · journey.html · size</code>.</td>
+</tr>
+<tr>
+<td><strong><code>▤ FULL</code></strong> (under the report)</td>
+<td>Opens the report full-screen.</td>
+</tr>
+<tr>
+<td><strong><code>ARCHIVE</code></strong> (bottom left)</td>
+<td>Goes to the archive.</td>
+</tr>
+<tr>
+<td><strong>Source line</strong> (bottom right)</td>
+<td>What the page is actually showing: <code>DOWNLOADED · Cloud sandbox · 2026-11-28 (en)</code> — set, date, language — or <code>EMBEDDED</code> when nothing is downloaded and the built-in sample is shown.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why the captions sit outside the slots.</strong> A movie and a web view are native views: they draw above
+everything the app itself paints, and they cannot be clipped. A caption placed &quot;inside&quot; a slot is not
+overlapping, it is invisible, so the movie is labelled above itself and the report below itself.</p>
+<p><strong>Rotation</strong> re-flows the page into two columns — the movie keeps its 16:9 shape on the left, the report
+takes the rest. It is a page transition, not a rotation of the same page, so the layout is correct in
+both directions.</p>
+<p>If the set's newest journey is not on this device, the page falls back to the newest journey in that
+set that <strong>is</strong> complete (the archive still marks the newest one as <code>DOWNLOAD</code> / <code>UPDATE</code>).</p>
+<hr>
+<h2 id="3-the-archive">3. The archive</h2>
+<p><img src="img/guide/guide-archive.png" alt="the archive"></p>
+<table>
+<thead>
+<tr>
+<th>component</th>
+<th>what it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Row thumbnail</strong></td>
+<td>Shop-window artwork fetched from the publisher. When it has not arrived yet, a date block (<code>28</code>) stands in — the loss case, not the normal one.</td>
+</tr>
+<tr>
+<td><strong>Row title</strong></td>
+<td>The journey's title.</td>
+</tr>
+<tr>
+<td><strong>Row meta line</strong></td>
+<td>Date · <code>LATEST</code> when it is the set's newest · duration.</td>
+</tr>
+<tr>
+<td><strong>State badge</strong> (right)</td>
+<td>What the row is: <code>OPEN</code>, <code>DOWNLOAD</code>, <code>QUEUED</code>, a percentage, <code>UPDATE</code>, <code>RETRY</code>, <code>LOCKED</code>. See §4.</td>
+</tr>
+<tr>
+<td><strong>Progress bar</strong></td>
+<td>Only on a row that is downloading.</td>
+</tr>
+<tr>
+<td><strong>Tap a row</strong></td>
+<td><code>OPEN</code> opens the journey; <code>DOWNLOAD</code>/<code>RETRY</code>/<code>UPDATE</code> starts (or refreshes) the download; <code>LOCKED</code> opens the purchase sheet; <code>QUEUED</code>/a percentage does nothing.</td>
+</tr>
+<tr>
+<td><strong>Long-press a row</strong> (≈ half a second)</td>
+<td>Offers to <strong>delete</strong> that journey from this device. Only completes can be deleted.</td>
+</tr>
+<tr>
+<td><strong>Pager</strong> (<code>‹ 1/2 ›</code>)</td>
+<td>Appears only when the set has more than four journeys. Four cards fit the plate.</td>
+</tr>
+<tr>
+<td><strong>Footer</strong> (<code>2 journeys · 34.0 MB on device</code>)</td>
+<td>How many journeys the selected set has and how much space they take. It adds <code>· locked</code> while the archive is not purchased.</td>
+</tr>
+<tr>
+<td><strong><code>LATEST</code></strong> (bottom right)</td>
+<td>Returns to the latest page.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Empty sets</strong> keep the header and print <code>Nothing published in this set yet.</code> — an empty series is
+still a real series, not a hidden one.</p>
+<hr>
+<h2 id="4-what-each-badge-means">4. What each badge means</h2>
+<table>
+<thead>
+<tr>
+<th>badge</th>
+<th>meaning</th>
+<th>what to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OPEN</code></td>
+<td>Complete on this device and matching the published version.</td>
+<td>Tap to open.</td>
+</tr>
+<tr>
+<td><code>DOWNLOAD</code></td>
+<td>Available, not on this device.</td>
+<td>Tap to download.</td>
+</tr>
+<tr>
+<td><code>QUEUED</code></td>
+<td>Waiting behind the one transfer that is running.</td>
+<td>Wait; the queue runs one at a time.</td>
+</tr>
+<tr>
+<td><code>42%</code></td>
+<td>Downloading. The percentage counts <strong>committed bytes</strong>, so it jumps when the movie completes.</td>
+<td>Watch the queue row (§6) to pause or cancel.</td>
+</tr>
+<tr>
+<td><code>UPDATE</code></td>
+<td>On this device, but the publisher has replaced the files (a correction).</td>
+<td>Tap to re-download.</td>
+</tr>
+<tr>
+<td><code>RETRY</code></td>
+<td>The last attempt failed (network, timeout, or a size/hash check).</td>
+<td>Tap to try again. It also retries by itself inside the retry policy.</td>
+</tr>
+<tr>
+<td><code>LOCKED</code></td>
+<td>Not purchased. The set's newest journey is free, so there is always something to read.</td>
+<td>Tap for the purchase sheet.</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="5-the-archive-while-it-is-downloading">5. The archive while it is downloading</h2>
+<p><img src="img/guide/guide-archive-downloading.png" alt="the archive with a transfer running"></p>
+<p>The <strong>queue row</strong> appears under the set title, and only while something is moving:</p>
+<table>
+<thead>
+<tr>
+<th>component</th>
+<th>what it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>downloading · 1%</code></td>
+<td>The state (or <code>paused</code>) and the overall committed-bytes percentage.</td>
+</tr>
+<tr>
+<td><code>⏸</code> / <code>▶</code></td>
+<td><strong>Pause</strong> the transfer, or <strong>resume</strong> it. Pausing returns the journey to a waiting state; resuming restarts the transfer (the platform's download cannot be paused in place, so a resume is a fresh attempt).</td>
+</tr>
+<tr>
+<td><code>✕</code></td>
+<td><strong>Cancel</strong>: stops the running transfer <strong>and empties the queue</strong>. Everything returns to <code>DOWNLOAD</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>While this row is up the set bar, the globe and the gear are locked. That is deliberate: the queue
+belongs to one set/language view, and switching under it would leave the list describing something the
+transfer is not.</p>
+<hr>
+<h2 id="6-language">6. Language</h2>
+<p><img src="img/guide/guide-language.png" alt="the language menu"></p>
+<p>Tap the globe for the languages the catalog actually has. A language with no journeys is not offered.
+Switching:</p>
+<ul>
+<li>repaints the archive rows to that language,</li>
+<li>re-binds the latest page to that language's newest <strong>translated</strong> journey (if the newest has no
+translation, the page keeps the newest translated one and its source line names the language it
+bound),</li>
+<li>is remembered per device (<code>index.json → ui.lang</code>). A first launch picks the device language when the
+catalog has it, else English.</li>
+</ul>
+<p>A journey that has not been translated is <strong>not</strong> shown under the wrong language — it simply is not in
+that list. There is no cross-language substitution.</p>
+<hr>
+<h2 id="7-set-settings">7. Set settings</h2>
+<p><img src="img/guide/guide-settings.png" alt="the settings sheet"></p>
+<p>The gear opens the sets sheet:</p>
+<table>
+<thead>
+<tr>
+<th>component</th>
+<th>what it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>✓ CS Cloud sandbox</code></td>
+<td>Each set, with a tick when it is shown in the bar. Tapping <code>HIDE</code> removes it from the bar; <code>SHOW</code> puts it back.</td>
+</tr>
+<tr>
+<td><code>↑</code> / <code>↓</code></td>
+<td>Move the set up or down in the bar order.</td>
+</tr>
+<tr>
+<td><code>DONE</code></td>
+<td>Closes the sheet.</td>
+</tr>
+</tbody>
+</table>
+<p>Hiding a set only hides its <strong>chip</strong> — the rows of the set you are reading stay where they are, so the
+screen never becomes a dead end. Both choices are per device and survive a relaunch.</p>
+<p>The sheet is drawn above the page; on the latest page the movie and the report are hidden while it is
+open, because otherwise they would draw over it.</p>
+<hr>
+<h2 id="8-buying-the-archive">8. Buying the archive</h2>
+<p><img src="img/guide/guide-paywall.png" alt="the purchase sheet"></p>
+<p>Tapping a <code>LOCKED</code> row opens the purchase sheet. The price comes from the store, so it is whatever the
+App Store / Play Store (or the licence provider) reports for your region.</p>
+<table>
+<thead>
+<tr>
+<th>component</th>
+<th>what it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UNLOCK</code></td>
+<td>Buys the archive. One non-consumable unlocks <strong>every</strong> set, including sets published later.</td>
+</tr>
+<tr>
+<td><code>RESTORE PURCHASES</code></td>
+<td>Re-reads an existing purchase — for a new device, or after reinstalling.</td>
+</tr>
+<tr>
+<td><code>NOT NOW</code></td>
+<td>Closes the sheet.</td>
+</tr>
+</tbody>
+</table>
+<p>The set's newest journey is free, so the store can be read before buying anything.</p>
+<hr>
+<h2 id="9-reading-a-journey">9. Reading a journey</h2>
+<p>Tapping an <code>OPEN</code> row opens the viewer. It is a mode of its own: an opaque backdrop covers the page and
+the strip becomes three chips.</p>
+<p><img src="img/guide/guide-viewer-html.png" alt="the viewer, report"></p>
+<p><img src="img/guide/guide-viewer-video.png" alt="the viewer, recording"></p>
+<table>
+<thead>
+<tr>
+<th>component</th>
+<th>what it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>STORY</code></td>
+<td>The report, full-bleed. This is the journey's own HTML — it brings its own typography and scrolls like a web page.</td>
+</tr>
+<tr>
+<td><code>VIDEO</code></td>
+<td>The recording, letterboxed on black. It is a movie of the same report being scrolled, not a different edit.</td>
+</tr>
+<tr>
+<td><code>CLOSE</code></td>
+<td>Closes the viewer and returns to the archive. Leaving the page also closes it — a native view never outlives its page.</td>
+</tr>
+</tbody>
+</table>
+<p>Switching <code>STORY</code> ↔ <code>VIDEO</code> is instant: the surfaces are parked off-window rather than destroyed, so
+the report keeps its scroll position and the movie keeps its playback position. Rotation inside the
+viewer re-creates the surface at the new size (a native view cannot be resized).</p>
+<hr>
+<h2 id="10-offline-storage-and-what-is-where">10. Offline, storage, and what is where</h2>
+<ul>
+<li><strong>One file is the ledger</strong>: <code>index.json</code> in the app's Application Support folder. It holds the cached
+catalog, the download records, the entitlement, and the per-device UI state (<code>lang</code>, selected set,
+shown/ordered sets).</li>
+<li><strong>Media</strong> lives beside it: <code>journeys/&lt;set&gt;__&lt;lang&gt;__&lt;date&gt;/</code> for each downloaded journey, and
+<code>thumbs/</code> for the artwork. Deleting a journey deletes its folder; deleting the app deletes
+everything.</li>
+<li><strong>Offline</strong> the archive and what is downloaded still work. The catalog is a cache; when the network
+is back the app re-syncs it and marks anything republished as <code>UPDATE</code>.</li>
+<li><strong>A transfer that is interrupted</strong> (app killed, network lost) is not remembered as truth: on the next
+launch it becomes a waiting item and can be retried. The platform download cannot resume mid-file on
+this build, so a retry starts that file again.</li>
+<li><strong>No account.</strong> There is nothing to sign into; the purchase lives with the platform store account and
+<code>RESTORE PURCHASES</code> is the whole recovery path for a new device.</li>
+</ul>
+<hr>
+<h2 id="11-if-something-looks-wrong">11. If something looks wrong</h2>
+<table>
+<thead>
+<tr>
+<th>symptom</th>
+<th>likely cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The archive says <code>Nothing published in this set yet.</code></td>
+<td>The set exists but has no journeys in the language you are reading. Switch language, or switch set.</td>
+</tr>
+<tr>
+<td>A row says <code>UPDATE</code> and will not open as new</td>
+<td>The publisher replaced the files after you downloaded. Tap it to re-fetch.</td>
+</tr>
+<tr>
+<td>A row says <code>RETRY</code></td>
+<td>The last attempt failed. Tap to retry; a persistent failure is usually the network or a full disk.</td>
+</tr>
+<tr>
+<td>Everything is <code>LOCKED</code></td>
+<td>The archive is not purchased on this account/device. <code>RESTORE PURCHASES</code> first, then <code>UNLOCK</code>.</td>
+</tr>
+<tr>
+<td>The latest page says <code>EMBEDDED</code></td>
+<td>Nothing from the selected set and language is downloaded yet. Download the <code>NEW</code> latest from the archive.</td>
+</tr>
+<tr>
+<td>The bar has fewer chips than expected</td>
+<td>Some sets are hidden in the gear's settings sheet.</td>
+</tr>
+<tr>
+<td>Set or language will not change</td>
+<td>A download is running. Pause or cancel it in the queue row first.</td>
+</tr>
+</tbody>
+</table>
+
+</body>
+</html>

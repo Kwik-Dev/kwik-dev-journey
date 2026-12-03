@@ -29,7 +29,7 @@ local QUEUE_Y = 56
 local LIST_Y = 74
 
 local state = { group = nil, rows = nil, page = 1, unsubscribe = nil, modal = nil, UI = nil,
-                barX = 0, barMax = 0, langMenu = nil, transferPaused = false }
+                barX = 0, barMax = 0, langMenu = nil, transferPaused = false, listening = false }
 
 local function log(fmt, ...)
   print("[journey] archive-ui " .. string.format(fmt, ...))
@@ -37,6 +37,11 @@ end
 
 local function journey() return require("custom.journey") end
 local function indexJson() return require("custom.journey.index_json") end
+
+local function onOrientation()
+  log("orientation — repaint")
+  if state.group then timer.performWithDelay(150, function() M.refresh() end) end
+end
 
 local function gotoPage(name, effect)
   local ok, action = pcall(require, "kwiksher.kwik.commands.kwik.pageAction")
@@ -352,6 +357,9 @@ local function renderRows()
 end
 
 local function renderFooter()
+  -- the viewer owns the strip while it is open: its backdrop leaves no room for a second row, and a
+  -- repaint (rotation) would otherwise paint the footer back over the viewer's chips
+  if require("custom.journey.viewer").isOpen() then return end
   local x, y, w, h = ui.plate()
   local rows = state.rows or {}
   local bytes = 0
@@ -416,6 +424,14 @@ local function build(UI)
   state.unsubscribe = journey().stores():subscribe(function()
     M.refresh()
   end)
+
+  -- The page component's own `onOrientation` is not dispatched to common components on this page
+  -- (measured: `center:orientation landscapeRight cw/ch 812 375`, no repaint), so the archive
+  -- listens on Runtime itself. Every rect is derived from `ui.plate()`, so a repaint is the relayout.
+  if not state.listening then
+    Runtime:addEventListener("orientation", onOrientation)
+    state.listening = true
+  end
 
   local gate = journey().entitlement()
   gate:onChange(function(active, reason)
@@ -580,6 +596,10 @@ end
 function M:didHide()
   closeModal()
   header.reset()
+  if state.listening then
+    Runtime:removeEventListener("orientation", onOrientation)
+    state.listening = false
+  end
   -- a native view is outside the scene graph and survives a page transition (UI ref §4.0), so
   -- leaving this page with the viewer open would leave the movie over the next page
   require("custom.journey.viewer").close()

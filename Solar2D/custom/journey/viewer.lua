@@ -187,6 +187,11 @@ function M.currentId()
 end
 
 --- Rotation: destroy + recreate, debounced, never a resize (there is no resize).
+--- Is the viewer owning the screen? The page's own strip row must stay out of the way (UI ref §4.0).
+function M.isOpen()
+  return state.id ~= nil
+end
+
 function M.onOrientation()
   if not state.id or state.debounce then return end
   state.debounce = timer.performWithDelay(150, function()

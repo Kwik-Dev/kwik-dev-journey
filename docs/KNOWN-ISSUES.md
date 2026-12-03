@@ -619,6 +619,11 @@ because the *first* paint was right.
 * **Progress was set to 1 after every role.** The 1 KB `meta.json` of a 34 MB journey made the row read
   `100%` for the whole transfer. This build never emits a `network.download` progress phase
   (§18), so the honest number is committed bytes / declared bytes, floored at 1% (0% reads as stuck).
+* **A common component does not get the page's `onOrientation`.** The archive stayed portrait-wide
+  inside an 812×375 content (`center:orientation landscapeRight`, no repaint) until it listened on
+  `Runtime` itself. Every rect is derived from `ui.plate()`, so one repaint is the whole relayout.
+  Likewise the archive's footer has to be suppressed while the viewer owns the strip (`viewer.isOpen`),
+  or a rotation repaint paints `2 journeys · …` back over the viewer's chips.
 * **A hidden native surface came back on page exit.** `header.reset()` ran `onModal(false)`, which
   turned the latest page's web/video back on *after* the page had hidden them, so a white slab leaked
   onto the archive. The callback now only ever shows them while the page is the visible one
