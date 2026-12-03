@@ -32,7 +32,8 @@ return {
     t.eq(index.schemaVersion, 1)
     t.eq(index.entitlement.active, false)
     t.deep_eq(index.downloads, {})
-    t.deep_eq(index.catalog.journeys, {})
+    t.deep_eq(index.catalog.sets, {})
+    t.deep_eq(index.ui.sets.shown, {})
   end,
 
   ["save then load round-trips"] = function(t)

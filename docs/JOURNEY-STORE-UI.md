@@ -207,27 +207,43 @@ The page owns the layout; the store adds the chip row, one line of text, and the
 
 ![archive, portrait](img/journey-store-ui-archive-portrait.png)
 
-* Title `JOURNEY ARCHIVE`, 16 pt bold, `y = plate.y + 22`.
-* Pager (`‹ 1 / 2 ›`) only when `rows > 4`: label `y = plate.y + 42`, chips `30 × 20` at
-  `plate.centreX ± 70`.
-* Rows: `listTop = plate.y + 62`, `ROW_H = 62`, 4 per page, card `plate.w - 32 × 54` centred on
+The archive is four bands, top to bottom, all derived from `ui.plate()` (issue #5):
+
+* **Set bar**, `y = plate.y + 14`, `22` tall. One chip per visible set, `36` wide, `6` apart, labelled
+  with the authored abbreviation (`CS`, `TW`, `FX`); the selected one is filled dark, the rest light
+  grey. The bar scrolls horizontally (drag, clamped) when the sets do not fit, and a **gear chip**
+  `30 × 22` owns the right end. Both are **locked while a transfer runs**.
+* **Selected set's title**, `y = plate.y + 38`, 13 pt bold, left-aligned at `plate.x + 4`; `NEW`
+  (10 pt, orange) is right-aligned on the same line exactly when that set's `latest` is not `complete`
+  on disk. The pager (`‹ 1/2 ›`) shares this line when `rows > 4`.
+* **Queue row**, `y = plate.y + 56`, only while something is moving or paused: `downloading · 42%`
+  (or `paused · 42%`) at the left, then `⏸`/`▶` (`30 × 20` at `plate.right - 104`) and `✕`
+  (`30 × 20` at `plate.right - 62`). These are the way out of the locked bar: cancel stops the
+  transfer **and empties the queue**.
+* Rows: `listTop = plate.y + 74`, `ROW_H = 62`, 4 per page, card `plate.w - 32 × 54` centred on
   `plate.centreX`. Thumbnail 44×44 at `plate.x + 46`; title at `plate.x + 76`, width `plate.w - 220`;
   state chip right-aligned at `plate.right - 52` (`OPEN`, `DOWNLOAD`, `QUEUED`, `42%`, `RETRY`,
   `UPDATE`).
 * Footer line (`2 journeys · 17 kB on device`), 10 pt, `y = strip centre`, `x = plate.centreX`.
 * `LATEST` chip, `92 × 22`, right edge `plate.right`, `y = strip centre`.
-* An empty archive prints `Nothing published yet.` at `listTop + 40` and nothing else.
+* An empty set keeps the bar and prints `Nothing published in this set yet.` at `listTop + 40`.
+
+**The settings sheet** (gear, or a locked tap refused) lists every set as `✓ CS Cloud sandbox` with
+`↑` / `↓` reorder chips and a `HIDE`/`SHOW` toggle, persisted as
+`index.json → ui.sets = { selected, shown, order }`. Buttons, not drag: the Simulator delivers no
+synthetic taps to Corona objects (§19), so a scripted gate (`env.journeyAutoArchive = "settings"`)
+opens the sheet and the numbers are what is verified.
 
 ### 4.2b language
 
 * `catalog.json` carries a derived `langs[]`, so the dropdown exists before anything is downloaded.
-* The archive's strip has a **language chip at the left end** showing the active code (`EN` / `JA`);
-  tapping it opens a list of the catalog's languages above the strip. The footer text stays centred, so
-  the chip sits where nothing else is.
+* The archive's strip has a **globe chip at the left end** (`🌐 EN` / `🌐 JA`); tapping it opens the
+  endonyms (`English`, `日本語`) above the strip. The footer text stays centred, so the chip sits where
+  nothing else is. The chip and the dropdown are locked while a transfer runs (issue #5).
 * Switching is per device (`index.json → ui.lang`), persisted on change, and **recomputes the row set** —
   the store caches rows, so a repaint alone would show the previous language's rows.
 * Rows are filtered by `entry.language`; `latest` is per language, and the latest page's source line
-  names the language it bound (`DOWNLOADED · 2026-11-28 (en)`).
+  names the set, the date and the language it bound (`DOWNLOADED · Cloud sandbox · 2026-11-28 (en)`).
 
 ### 4.3 viewer — HTML surface
 

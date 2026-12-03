@@ -35,10 +35,12 @@ function M.empty(options)
       activationId = nil,
       updatedAt = now(),
     },
-    catalog = { etag = nil, fetchedAt = nil, latest = nil, baseUrl = nil, journeys = {} },
+    catalog = { etag = nil, fetchedAt = nil, latest = nil, baseUrl = nil, langs = {},
+                sets = {} },
     downloads = {},
     thumbs = {},
-    ui = { lastOpened = nil, lastKind = "html" },
+    ui = { lastOpened = nil, lastKind = "html", lang = nil,
+           sets = { selected = nil, shown = {}, order = {} } },
   }
 end
 
@@ -54,7 +56,17 @@ local function normalize(index)
   index.downloads = index.downloads or {}
   index.thumbs = index.thumbs or {}
   index.ui = index.ui or {}
-  if type(index.catalog.journeys) ~= "table" then index.catalog.journeys = {} end
+  -- schema v2 nests journeys in sets; a v1 catalog keeps its flat list and `catalog.rawSets()`
+  -- presents it as one anonymous set (§4.3 migration). Both shapes are tolerated here.
+  if type(index.catalog.sets) ~= "table" then index.catalog.sets = {} end
+  if index.catalog.journeys ~= nil and type(index.catalog.journeys) ~= "table" then
+    index.catalog.journeys = {}
+  end
+  -- per-device set state (issue #5): never published, always present
+  local sets = index.ui.sets
+  if type(sets) ~= "table" then sets = {} index.ui.sets = sets end
+  if type(sets.shown) ~= "table" then sets.shown = {} end
+  if type(sets.order) ~= "table" then sets.order = {} end
   -- §4.3 calls the rest state "partial"; the ledger (design §10.8) calls it "available". One name
   -- in memory, so `fsm.next` never sees a state it does not know.
   for _, record in pairs(index.downloads) do

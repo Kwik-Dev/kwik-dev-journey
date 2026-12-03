@@ -1,28 +1,44 @@
--- custom/components/journeyArchive.lua — the paid archive: grid, lock state, paywall (design §7).
+-- custom/components/journeyArchive.lua — the paid archive: sets, grid, lock state, paywall.
 --
 -- Subscribes to `rows$` once and repaints from it: a download's progress moving must not rebuild the
 -- page, and an unlock must repaint in place (T-5.1, T-5.5). Four cards per page rather than a
 -- scrollView — the plate is 370 px tall, the strip is 34, and a pager with two chips is honest about
 -- what fits; the row model is the same either way.
 --
+-- Issue #5 adds the set bar (abbreviations, selected set's title + NEW, a settings sheet) and the
+-- queue controls. The bar is LOCKED while a transfer runs: one queue (R-13), so the set cannot
+-- change mid-transfer — pause / resume / cancel are the way out.
+--
 -- Common component (registered in main.lua): page files are exporter output (AD-1).
 
 local ui = require("custom.journey.ui")
 local format = require("custom.journey.format")
 local paths = require("custom.journey.paths")
+local catalogMod = require("custom.journey.catalog")
 
 local M = {}
 
 local ROWS_PER_PAGE = 4
 local ROW_H = 62
 
-local state = { group = nil, rows = nil, page = 1, unsubscribe = nil, modal = nil, UI = nil }
+local BAR_H = 22
+local BAR_Y = 14
+local TITLE_Y = 38
+local QUEUE_Y = 56
+local LIST_Y = 74
+
+local state = { group = nil, rows = nil, page = 1, unsubscribe = nil, modal = nil, UI = nil,
+                barX = 0, barMax = 0, langMenu = nil, transferPaused = false }
+
+-- Endonyms: a language is offered in its own language, which is what a user recognises.
+local LANG_NAMES = { en = "English", ja = "日本語" }
 
 local function log(fmt, ...)
   print("[journey] archive-ui " .. string.format(fmt, ...))
 end
 
 local function journey() return require("custom.journey") end
+local function indexJson() return require("custom.journey.index_json") end
 
 local function gotoPage(name, effect)
   local ok, action = pcall(require, "kwiksher.kwik.commands.kwik.pageAction")
@@ -69,6 +85,95 @@ local function modal(title, body, actions)
       end }
     group:insert(chip)
   end
+
+  state.modal = group
+  return group
+end
+
+--- Settings sheet for the bar (issue #5): which sets show, and in what order. Buttons, not drag —
+--- the Simulator delivers no synthetic tap to a Corona object (KNOWN-ISSUES §19) but the gate runs
+--- drive these through `journeyAuto*`; drag would be untestable either way.
+local function setsSheet()
+  local index = journey().index()
+  local sets = catalogMod.rawSets(index)
+  local prefs = catalogMod.setPrefs(index)
+  local order = {}
+  for _, id in ipairs(prefs.order) do order[#order + 1] = id end
+  local function apply()
+    catalogMod.setOrder(index, order)
+    indexJson().save(index)
+    journey().stores():refresh()
+    M.refresh()
+  end
+  closeModal()
+  local x, y, w, h = ui.plate()
+  local group = display.newGroup()
+  local shade = display.newRect(group, x + w * 0.5, y + h * 0.5, w, h)
+  shade:setFillColor(0, 0, 0, 0.55)
+  local cardH = math.min(h - 40, 96 + #sets * 34)
+  local card = display.newRoundedRect(group, x + w * 0.5, y + h * 0.5, w - 60, cardH, 10)
+  card:setFillColor(0.98, 0.97, 0.95, 1)
+  local heading = display.newText{ parent = group, text = "SETS", x = x + w * 0.5,
+    y = y + h * 0.5 - cardH * 0.5 + 22, font = native.systemFontBold, fontSize = 15 }
+  heading:setFillColor(0.1, 0.1, 0.12)
+  local hint = display.newText{ parent = group, text = "Which sets appear in the bar, in what order.",
+    x = x + w * 0.5, y = y + h * 0.5 - cardH * 0.5 + 44, width = w - 130,
+    font = native.systemFont, fontSize = 11 }
+  hint:setFillColor(0.35, 0.35, 0.38)
+
+  for position, set in ipairs(sets) do
+    local rowY = y + h * 0.5 - cardH * 0.5 + 72 + (position - 1) * 34
+    local shown = catalogMod.isShown(index, set.id)
+    local label = display.newText{ parent = group, text = (shown and "✓ " or "· ") .. set.abbr
+      .. "  " .. set.title, x = x + 44, y = rowY, width = w - 200,
+      font = native.systemFontBold, fontSize = 12 }
+    label.anchorX = 0
+    label:setFillColor(shown and 0.1 or 0.55, shown and 0.1 or 0.55, shown and 0.12 or 0.58)
+
+    local function move(delta)
+      local from = nil
+      for i, id in ipairs(order) do if id == set.id then from = i end end
+      if not from then
+        -- not in the authored order yet: append the whole current bar order first
+        order = {}
+        for _, candidate in ipairs(catalogMod.barSets(index)) do order[#order + 1] = candidate.id end
+        for i, id in ipairs(order) do if id == set.id then from = i end end
+      end
+      local to = math.max(1, math.min(#order, from + delta))
+      if from and to ~= from then order[from], order[to] = order[to], order[from] end
+      apply()
+      setsSheet()
+    end
+
+    local up = ui.chip{ x = x + w - 112, y = rowY, width = 24, height = 22, label = "↑",
+      onTap = function() move(-1) end }
+    local down = ui.chip{ x = x + w - 84, y = rowY, width = 24, height = 22, label = "↓",
+      onTap = function() move(1) end }
+    local toggle = ui.chip{ x = x + w - 44, y = rowY, width = 46, height = 22,
+      label = shown and "HIDE" or "SHOW",
+      fill = shown and { 0.35, 0.35, 0.38, 0.9 } or { 0.15, 0.4, 0.85, 0.95 },
+      onTap = function()
+        local shownIds = {}
+        for _, candidate in ipairs(sets) do
+          local visible = catalogMod.isShown(index, candidate.id)
+          if candidate.id == set.id then visible = not shown end
+          if visible then shownIds[#shownIds + 1] = candidate.id end
+        end
+        catalogMod.setShown(index, shownIds)
+        indexJson().save(index)
+        journey().stores():refresh()
+        M.refresh()
+        setsSheet()
+      end }
+    group:insert(up)
+    group:insert(down)
+    group:insert(toggle)
+  end
+
+  local done = ui.chip{ x = x + w * 0.5, y = y + h * 0.5 + cardH * 0.5 - 24, width = w - 120,
+    height = 26, label = "DONE", fill = { 0.15, 0.4, 0.85, 0.95 },
+    onTap = function() closeModal() M.refresh() end }
+  group:insert(done)
 
   state.modal = group
 end
@@ -136,6 +241,157 @@ local function onTap(row)
   return confirmDownload(row)   -- available, failed (retry), stale (update)
 end
 
+-- ------------------------------------------------------------------ bar + header
+
+local function hasBusyRow()
+  for _, row in ipairs(state.rows or {}) do
+    if row.state == "downloading" or row.state == "queued" then return true, row end
+  end
+  -- a paused transfer is not "downloading" in the ledger (`suspend -> pending`), but the bar stays
+  -- locked and the queue row stays up so resume has somewhere to live
+  local transfer = journey().transfer()
+  if transfer.paused then
+    for _, row in ipairs(state.rows or {}) do
+      if row.id == transfer.id then return true, row end
+    end
+    return true, nil
+  end
+  return false, nil
+end
+
+--- Switch the set. Blocked while a transfer runs: one queue (R-13), and the latest page rebinds.
+local function switchSet(setId)
+  if hasBusyRow() then log("set switch refused: a download is running"); return false end
+  local index = journey().index()
+  if not catalogMod.setActiveSet(index, setId) then return false end
+  indexJson().save(index)
+  require("custom.journey.viewer").close()
+  journey().stores():refresh()
+  state.page = 1
+  log("set -> %s", tostring(setId))
+  M.refresh()
+  return true
+end
+
+local function renderBar(locked)
+  local x, y, w, h = ui.plate()
+  local index = journey().index()
+  local sets = catalogMod.barSets(index)
+  local active = catalogMod.activeSet(index)
+
+  local container = display.newGroup()
+  state.group:insert(container)
+  container.y = y + BAR_Y
+  state.barX = 0
+
+  local offset = 0
+  for _, set in ipairs(sets) do
+    local selected = set.id == active
+    local chip = ui.chip{ x = offset + 18, y = 0, width = 36, height = BAR_H,
+      label = set.abbr ~= "" and set.abbr or "•",
+      fill = selected and { 0.16, 0.19, 0.24, 0.95 } or { 0.72, 0.73, 0.75, 0.95 },
+      onTap = function()
+        if locked then return log("set bar locked while downloading") end
+        switchSet(set.id)
+      end }
+    container:insert(chip)
+    offset = offset + 42
+  end
+  local contentWidth = offset + 4
+  local viewWidth = w - 44                             -- the gear owns the right end
+  state.barMax = math.max(0, contentWidth - viewWidth)
+  container.x = x + 2
+
+  if state.barMax > 0 then
+    -- horizontal scroll: one transparent hit area, clamped so the bar cannot be dragged off screen
+    local drag = { startX = nil, origin = 0 }
+    local hit = display.newRect(state.group, x + viewWidth * 0.5, y + BAR_Y, viewWidth, BAR_H + 6)
+    hit:setFillColor(0, 0, 0, 0.001)
+    hit.isHitTestable = true
+    hit:addEventListener("touch", function(event)
+      if event.phase == "began" then
+        drag.startX, drag.origin = event.x, container.x
+      elseif event.phase == "moved" and drag.startX then
+        local nextX = drag.origin + (event.x - drag.startX)
+        local minX = x + 2 - state.barMax
+        container.x = math.max(minX, math.min(x + 2, nextX))
+      elseif event.phase == "ended" or event.phase == "cancelled" then
+        drag.startX = nil
+      end
+      return true
+    end)
+  end
+
+  local gear = ui.chip{ x = x + w - 18, y = y + BAR_Y, width = 30, height = BAR_H, label = "⚙",
+    fill = { 0.35, 0.35, 0.38, 0.9 },
+    onTap = function()
+      if locked then return log("settings locked while downloading") end
+      setsSheet()
+    end }
+  state.group:insert(gear)
+
+  -- selected set's title under the bar, with NEW when its latest is not complete on disk
+  local set = catalogMod.set(index, active)
+  if set then
+    local label = display.newText{ parent = state.group,
+      text = set.title ~= "" and set.title or "Journeys", x = x + 4, y = y + TITLE_Y,
+      width = w - 40, font = native.systemFontBold, fontSize = 13 }
+    label.anchorX = 0
+    label:setFillColor(0.1, 0.1, 0.12)
+    if catalogMod.setHasNew(index, set.id) then
+      local badge = display.newText{ parent = state.group, text = "NEW", x = x + w - 8,
+        y = y + TITLE_Y, font = native.systemFontBold, fontSize = 10 }
+      badge.anchorX = 1
+      badge:setFillColor(0.85, 0.4, 0.1)
+    end
+    log("bar sets=%d active=%s new=%s locked=%s", #sets, tostring(active),
+      tostring(catalogMod.setHasNew(index, set.id)), tostring(locked))
+  end
+end
+
+--- The queue row appears only while something is moving (issue #5): pause/resume and cancel, plus
+--- how far along the transfer is. It is the only way out of the locked bar.
+local function renderQueue()
+  local busy, row = hasBusyRow()
+  if not busy then return end
+  local x, y, w, h = ui.plate()
+  local transfer = journey().transfer()
+  local paused = transfer.paused == true
+
+  local label = display.newText{ parent = state.group,
+    text = (paused and "paused" or "downloading")
+      .. (row and (" · " .. math.floor((row.progress or 0) * 100) .. "%") or ""),
+    x = x + 4, y = y + QUEUE_Y, font = native.systemFont, fontSize = 10 }
+  label.anchorX = 0
+  label:setFillColor(0.35, 0.35, 0.38)
+
+  local toggle = ui.chip{ x = x + w - 104, y = y + QUEUE_Y, width = 30, height = 20,
+    label = paused and "▶" or "⏸", fill = { 0.16, 0.19, 0.24, 0.95 },
+    onTap = function()
+      if paused then
+        state.transferPaused = false
+        log("auto/user: resume")
+        journey().resume()
+      else
+        state.transferPaused = true
+        log("user: pause")
+        journey().pause()
+      end
+      M.refresh()
+    end }
+  state.group:insert(toggle)
+
+  local cancel = ui.chip{ x = x + w - 62, y = y + QUEUE_Y, width = 30, height = 20, label = "✕",
+    fill = { 0.65, 0.2, 0.2, 0.95 },
+    onTap = function()
+      log("user: cancel all transfers")
+      state.transferPaused = false
+      journey().cancelTransfers()
+      M.refresh()
+    end }
+  state.group:insert(cancel)
+end
+
 -- ------------------------------------------------------------------ rendering
 
 local function rowColour(row)
@@ -159,11 +415,12 @@ end
 local function renderRows()
   local x, y, w, h = ui.plate()
   local rows = state.rows or {}
-  local listTop = y + 62
+  local listTop = y + LIST_Y
 
   if #rows == 0 then
-    local empty = display.newText{ parent = state.group, text = "Nothing published yet.",
-      x = x + w * 0.5, y = listTop + 40, font = native.systemFont, fontSize = 13 }
+    local empty = display.newText{ parent = state.group, text = "Nothing published in this set yet.",
+      x = x + w * 0.5, y = listTop + 40, width = w - 40, align = "center",
+      font = native.systemFont, fontSize = 13 }
     empty:setFillColor(0.45, 0.45, 0.48)
   end
 
@@ -240,19 +497,19 @@ local function renderRows()
     end)
   end
 
-  -- pager
+  -- pager, on the title line so the set title keeps its own row
   if #rows > ROWS_PER_PAGE then
     local pages = math.ceil(#rows / ROWS_PER_PAGE)
-    local label = display.newText{ parent = state.group, text = state.page .. " / " .. pages,
-      x = x + w * 0.5, y = y + 42, font = native.systemFontBold, fontSize = 11 }
+    local label = display.newText{ parent = state.group, text = state.page .. "/" .. pages,
+      x = x + w - 74, y = y + TITLE_Y, font = native.systemFontBold, fontSize = 10 }
     label:setFillColor(0.4, 0.4, 0.43)
     if state.page > 1 then
-      local previous = ui.chip{ x = x + w * 0.5 - 70, y = y + 42, width = 30, height = 20,
+      local previous = ui.chip{ x = x + w - 96, y = y + TITLE_Y, width = 26, height = 18,
         label = "‹", onTap = function() state.page = state.page - 1 M.refresh() end }
       state.group:insert(previous)
     end
     if state.page < pages then
-      local nextChip = ui.chip{ x = x + w * 0.5 + 70, y = y + 42, width = 30, height = 20,
+      local nextChip = ui.chip{ x = x + w - 52, y = y + TITLE_Y, width = 26, height = 18,
         label = "›", onTap = function() state.page = state.page + 1 M.refresh() end }
       state.group:insert(nextChip)
     end
@@ -261,7 +518,6 @@ end
 
 local function renderFooter()
   local x, y, w, h = ui.plate()
-  local index = journey().index()
   local rows = state.rows or {}
   local bytes = 0
   for _, row in ipairs(rows) do
@@ -276,62 +532,72 @@ local function renderFooter()
   label:setFillColor(0.45, 0.45, 0.48)
 end
 
+local function languageMenu(x, y, langs, active)
+  if state.langMenu then
+    state.langMenu:removeSelf()
+    state.langMenu = nil
+    return
+  end
+  local menu = display.newGroup()
+  state.group:insert(menu)
+  local boxH = 28 * #langs + 8
+  local box = display.newRoundedRect(menu, x + 34, ui.stripCentreY() - 12 - boxH * 0.5,
+    140, boxH, 8)
+  box:setFillColor(0.12, 0.13, 0.15, 0.96)
+  for index, lang in ipairs(langs) do
+    local row = ui.chip{ x = x + 34, y = ui.stripCentreY() - 20 - (#langs - index) * 28,
+      width = 132, height = 24,
+      label = (lang == active) and ("● " .. (LANG_NAMES[lang] or lang)) or (LANG_NAMES[lang] or lang),
+      onTap = function()
+        catalogMod.setLang(journey().index(), lang)
+        indexJson().save(journey().index())
+        journey().stores():refresh()
+        if state.langMenu then state.langMenu:removeSelf() state.langMenu = nil end
+        log("language -> %s", lang)
+        require("custom.journey.viewer").close()
+        M.refresh()
+      end }
+    menu:insert(row)
+  end
+  state.langMenu = menu
+end
+
 --- Repaint from the store. Never rebuilds the page: one group is cleared and redrawn in place.
 function M.refresh()
   if not state.group then return end
   for index = state.group.numChildren, 1, -1 do
     state.group[index]:removeSelf()
   end
+  state.langMenu = nil
   state.rows = journey().rows()
-  local titleX, titleY, titleW = ui.plate()
-  local title = display.newText{ parent = state.group, text = "JOURNEY ARCHIVE",
-    x = titleX + titleW * 0.5, y = titleY + 22, font = native.systemFontBold, fontSize = 16 }
-  title:setFillColor(0.12, 0.12, 0.14)
+  local x, y, w, h = ui.plate()
+  local locked = hasBusyRow()
+
+  renderBar(locked)
+  renderQueue()
   renderRows()
   renderFooter()
-  local x, y, w, h = ui.plate()
-  -- language: the chip shows the code being read and opens a dropdown of what the catalog has
-  local catalog = require("custom.journey.catalog")
-  local langs = catalog.langs(journey().index())
+
+  -- language: a globe chip at the left of the strip, dropdown of what the catalog actually has
+  local index = journey().index()
+  local langs = catalogMod.langs(index)
   if #langs > 1 then
-    local active = catalog.lang(journey().index())
-    local picker = ui.chip{ x = x + 30, y = ui.stripCentreY(), width = 44, height = 22,
-      label = active:upper(), fill = { 0.30, 0.33, 0.38, 0.92 },
+    local active = catalogMod.lang(index)
+    local picker = ui.chip{ x = x + 34, y = ui.stripCentreY(), width = 62, height = 22,
+      label = "🌐 " .. active:upper(), fill = { 0.30, 0.33, 0.38, 0.92 },
       onTap = function()
-        if state.langMenu then
-          state.langMenu:removeSelf()
-          state.langMenu = nil
-          return
-        end
-        local menu = display.newGroup()
-        state.group:insert(menu)
-        local boxH = 28 * #langs + 8
-        local box = display.newRoundedRect(menu, x + 30, ui.stripCentreY() - 12 - boxH * 0.5,
-          120, boxH, 8)
-        box:setFillColor(0.12, 0.13, 0.15, 0.96)
-        for index, lang in ipairs(langs) do
-          local row = ui.chip{ x = x + 30, y = ui.stripCentreY() - 20 - (#langs - index) * 28,
-            width = 112, height = 24, label = (lang == active) and ("● " .. lang:upper()) or lang:upper(),
-            onTap = function()
-              catalog.setLang(journey().index(), lang)
-              require("custom.journey.index_json").save(journey().index())
-              journey().stores():refresh()
-              if state.langMenu then state.langMenu:removeSelf() state.langMenu = nil end
-              log("language -> %s", lang)
-              require("custom.journey.viewer").close()
-              M.refresh()
-            end }
-          menu:insert(row)
-        end
-        state.langMenu = menu
+        if locked then return log("language locked while downloading") end
+        languageMenu(x, y, langs, active)
       end }
     state.group:insert(picker)
   end
+
   local latest = ui.chip{ x = x + w - 46, y = ui.stripCentreY(), width = 92,
     label = "LATEST", fill = { 0.12, 0.12, 0.14, 0.92 },
     onTap = function() gotoPage("latest", "slideRight") end }
   state.group:insert(latest)
-  log("repaint rows=%d page=%d", #(state.rows or {}), state.page)
+  log("repaint rows=%d page=%d set=%s locked=%s", #(state.rows or {}), state.page,
+    tostring(catalogMod.activeSet(index)), tostring(locked))
 end
 
 -- ------------------------------------------------------------------ lifecycle
@@ -361,16 +627,22 @@ local function build(UI)
   -- Scripted evidence runs (the Simulator delivers no synthetic clicks to Corona objects). Never set
   -- in a build; each step logs so a screenshot can be matched to a line.
   local env = require("env")
-  -- scripted gate runs: `env.journeyAutoLang = "ja"` switches language without a tap (the Simulator
-  -- never delivers a synthetic tap to a Corona object, KNOWN-ISSUES 19)
   local autoLang = rawget(env, "journeyAutoLang")
   if autoLang then
     timer.performWithDelay(900, function()
-      require("custom.journey.catalog").setLang(journey().index(), autoLang)
-      require("custom.journey.index_json").save(journey().index())
+      catalogMod.setLang(journey().index(), autoLang)
+      indexJson().save(journey().index())
       journey().stores():refresh()
       log("auto: language -> %s", tostring(autoLang))
       M.refresh()
+    end)
+  end
+
+  local autoSet = rawget(env, "journeyAutoSet")
+  if autoSet then
+    timer.performWithDelay(1400, function()
+      log("auto: set -> %s", tostring(autoSet))
+      switchSet(autoSet)
     end)
   end
 
@@ -389,6 +661,8 @@ local function build(UI)
     end)
   elseif step == "paywall" then
     timer.performWithDelay(1500, function() log("auto: paywall"); paywall() end)
+  elseif step == "settings" then
+    timer.performWithDelay(1500, function() log("auto: sets sheet"); setsSheet() end)
   elseif step == "viewer" then
     local id = rawget(env, "journeyAutoViewerId") or "2026-01-01"
     timer.performWithDelay(1500, function()
@@ -432,6 +706,30 @@ local function build(UI)
       journey().download(id, function(ok, note)
         log("auto: download %s ok=%s note=%s", id, tostring(ok), tostring(note))
       end)
+    end)
+    -- a paused-then-resumed transfer, for the evidence log (issue #5's acceptance)
+    if rawget(env, "journeyAutoPause") then
+      timer.performWithDelay(2500, function()
+        log("auto: pause")
+        state.transferPaused = true
+        journey().pause()
+        M.refresh()
+      end)
+      local resumeAfter = rawget(env, "journeyAutoResumeMs") or 6000
+      timer.performWithDelay(resumeAfter, function()
+        log("auto: resume")
+        state.transferPaused = false
+        journey().resume()
+        M.refresh()
+      end)
+    end
+  elseif step == "cancel" then
+    local id = rawget(env, "journeyAutoDownloadId") or "2026-02-01"
+    timer.performWithDelay(1200, function() journey().download(id) end)
+    timer.performWithDelay(3000, function()
+      log("auto: cancel all")
+      journey().cancelTransfers()
+      M.refresh()
     end)
   elseif step == "delete_all" then
     timer.performWithDelay(1200, function()

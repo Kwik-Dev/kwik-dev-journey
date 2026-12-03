@@ -18,6 +18,8 @@ local function entry(id, files)
   }
 end
 
+local function k(id) return "main__en__" .. id end
+
 local function index(journeys, downloads)
   return {
     schemaVersion = 1,
@@ -59,19 +61,19 @@ return {
   ["setProgress moves one card and reports only that card"] = function(t)
     local s = stores.new{}
     s:setIndex(index({ entry("2026-02-01"), entry("2026-01-01") }), { entitled = true })
-    local changed = s:setProgress("2026-02-01", 0.5)
+    local changed = s:setProgress(k("2026-02-01"), 0.5)
     t.eq(#changed, 1)
-    t.eq(changed[1].id, "2026-02-01")
-    t.eq(s:getRow("2026-02-01").progress, 0.5)
-    t.eq(s:getRow("2026-01-01").progress, 0)
+    t.eq(changed[1].id, k("2026-02-01"))
+    t.eq(s:getRow(k("2026-02-01")).progress, 0.5)
+    t.eq(s:getRow(k("2026-01-01")).progress, 0)
   end,
 
   ["entitlement flips every locked row at once"] = function(t)
     local s = stores.new{}
     s:setIndex(index({ entry("2026-02-01"), entry("2026-01-01") }), { entitled = false })
-    t.eq(s:getRow("2026-01-01").state, "locked")
+    t.eq(s:getRow(k("2026-01-01")).state, "locked")
     s:setEntitled(true)
-    t.eq(s:getRow("2026-01-01").state, "available")
+    t.eq(s:getRow(k("2026-01-01")).state, "available")
   end,
 
   ["getRow on an unknown id is nil, not an error"] = function(t)

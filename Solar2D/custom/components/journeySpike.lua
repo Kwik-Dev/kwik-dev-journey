@@ -285,7 +285,7 @@ function M:didShow(UI)
     local journey = require("custom.journey")
     timer.performWithDelay(2500, function()
       local index = journey.index()
-      local latest = index and index.catalog and index.catalog.latest
+      local latest = index and require("custom.journey.catalog").latestId(index)
       if not latest then log("S-3 no catalog yet") return end
       local record = index.downloads[latest]
       if record and record.status == "complete" then

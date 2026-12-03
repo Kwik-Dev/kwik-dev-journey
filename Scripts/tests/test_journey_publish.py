@@ -38,22 +38,32 @@ META = {
 }
 
 CATALOG = {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "generatedAt": "2026-01-01T00:00:00Z",
-    "latest": "2026-01-01",
     "baseUrl": "http://127.0.0.1:8088/v1",
-    "journeys": [
+    "sets": [
         {
-            "id": "2026-01-01",
-            "date": "2026-01-01",
-            "title": "Fixture journey",
-            "subtitle": "",
-            "publishedAt": "2026-01-01T00:00:00Z",
-            "free": True,
-            "files": {
-                "meta": {"path": "journeys/2026-01-01/meta.json", "bytes": 10, "sha256": "0" * 64},
-                "html": {"path": "journeys/2026-01-01/journey.html", "bytes": 10, "sha256": "0" * 64},
-            },
+            "id": "cloud",
+            "abbr": "CS",
+            "title": "Cloud sandbox",
+            "latest": "2026-01-01",
+            "journeys": [
+                {
+                    "id": "2026-01-01",
+                    "date": "2026-01-01",
+                    "title": "Fixture journey",
+                    "subtitle": "",
+                    "publishedAt": "2026-01-01T00:00:00Z",
+                    "language": "en",
+                    "free": True,
+                    "files": {
+                        "meta": {"path": "journeys/cloud/en/2026-01-01/meta.json", "bytes": 10,
+                                 "sha256": "0" * 64},
+                        "html": {"path": "journeys/cloud/en/2026-01-01/journey.html", "bytes": 10,
+                                 "sha256": "0" * 64},
+                    },
+                }
+            ],
         }
     ],
 }
@@ -65,7 +75,8 @@ def clone(payload):
 
 def options(**overrides):
     base = dict(id=None, date=None, title=None, subtitle="", published_at=None, language="en",
-                duration=None, free=False, tags=[], latest=None,
+                duration=None, free=False, tags=[], latest=None, set="cloud", abbr="CS",
+                set_title="Cloud sandbox",
                 base_url="http://127.0.0.1:8088/v1", force=False)
     base.update(overrides)
     return argparse.Namespace(**base)
@@ -123,46 +134,46 @@ class MetaTests(unittest.TestCase):
 class CatalogTests(unittest.TestCase):
     def test_valid_catalog_round_trips(self):
         catalog = jp.Catalog.from_json(clone(CATALOG), "catalog")
-        self.assertEqual(catalog.latest, "2026-01-01")
+        self.assertEqual(catalog.sets[0].latest, "2026-01-01")
         self.assertEqual(jp.Catalog.from_json(catalog.to_json(), "catalog").to_json(),
                          catalog.to_json())
 
     def test_duplicate_id_is_a_fault(self):
         raw = clone(CATALOG)
-        raw["journeys"].append(clone(CATALOG["journeys"][0]))
+        raw["sets"][0]["journeys"].append(clone(CATALOG["sets"][0]["journeys"][0]))
         with self.assertRaises(jp.JourneyError) as caught:
             jp.Catalog.from_json(raw, "catalog")
-        self.assertIn("duplicate id '2026-01-01'", " ".join(caught.exception.faults))
+        self.assertIn("appears twice", " ".join(caught.exception.faults))
 
     def test_latest_must_exist(self):
         raw = clone(CATALOG)
-        raw["latest"] = "2026-05-05"
+        raw["sets"][0]["latest"] = "2026-05-05"
         with self.assertRaises(jp.JourneyError) as caught:
             jp.Catalog.from_json(raw, "catalog")
-        self.assertIn("is not in journeys", " ".join(caught.exception.faults))
+        self.assertIn("is not in this set", " ".join(caught.exception.faults))
 
     def test_latest_must_be_free(self):
         raw = clone(CATALOG)
-        raw["journeys"][0]["free"] = False
+        raw["sets"][0]["journeys"][0]["free"] = False
         with self.assertRaises(jp.JourneyError) as caught:
             jp.Catalog.from_json(raw, "catalog")
         self.assertIn("must be free", " ".join(caught.exception.faults))
 
     def test_unsorted_rows_are_a_fault(self):
         raw = clone(CATALOG)
-        second = clone(CATALOG["journeys"][0])
+        second = clone(CATALOG["sets"][0]["journeys"][0])
         second["id"] = second["date"] = "2027-03-01"
         for role, ref in second["files"].items():
             ref["path"] = ref["path"].replace("2026-01-01", "2027-03-01")
-        raw["journeys"].append(second)  # appended, not sorted → newest must come first
+        raw["sets"][0]["journeys"].append(second)  # appended, not sorted → newest must come first
         with self.assertRaises(jp.JourneyError) as caught:
             jp.Catalog.from_json(raw, "catalog")
         self.assertIn("not sorted", " ".join(caught.exception.faults))
 
     def test_thumb_must_live_outside_journeys(self):
         raw = clone(CATALOG)
-        raw["journeys"][0]["files"]["thumb"] = {
-            "path": "journeys/2026-01-01/thumb.jpg", "bytes": 5, "sha256": "0" * 64}
+        raw["sets"][0]["journeys"][0]["files"]["thumb"] = {
+            "path": "journeys/cloud/en/2026-01-01/thumb.jpg", "bytes": 5, "sha256": "0" * 64}
         with self.assertRaises(jp.JourneyError) as caught:
             jp.Catalog.from_json(raw, "catalog")
         self.assertIn("thumb must live under thumbs/", " ".join(caught.exception.faults))
@@ -212,12 +223,12 @@ class PackageTests(unittest.TestCase):
         result = jp.package(self.src, self.root / "out", options())
         self.assertEqual(result["id"], "2026-01-01")
         out = self.root / "out"
-        meta = json.loads((out / "journeys/2026-01-01/meta.json").read_text())
+        meta = json.loads((out / "journeys/cloud/en/2026-01-01/meta.json").read_text())
         catalog = json.loads((out / "catalog.json").read_text())
         self.assertEqual(meta["title"], "Fixture journey")
-        self.assertEqual(catalog["latest"], "2026-01-01")
-        self.assertEqual(catalog["journeys"][0]["files"]["html"]["bytes"],
-                         (out / "journeys/2026-01-01/journey.html").stat().st_size)
+        self.assertEqual(catalog["sets"][0]["latest"], "2026-01-01")
+        self.assertEqual(catalog["sets"][0]["journeys"][0]["files"]["html"]["bytes"],
+                         (out / "journeys/cloud/en/2026-01-01/journey.html").stat().st_size)
         self.assertEqual(jp.check_tree(out), [])
 
     def test_empty_html_is_refused(self):
@@ -240,7 +251,7 @@ class PackageTests(unittest.TestCase):
         with self.assertRaises(jp.JourneyError) as caught:
             jp.package(self.src, self.root / "out", options())
         self.assertIn("remote asset", " ".join(caught.exception.faults))
-        self.assertFalse((self.root / "out/journeys/2026-01-01/journey.html").exists())
+        self.assertFalse((self.root / "out/journeys/cloud/en/2026-01-01/journey.html").exists())
 
     def test_repackage_with_new_bytes_is_refused_unless_forced(self):
         jp.package(self.src, self.root / "out", options())
@@ -258,10 +269,11 @@ class PackageTests(unittest.TestCase):
         (older / "journey.html").write_text(HTML.replace("Fixture", "Older"), encoding="utf-8")
         jp.package(older, self.root / "out", options())
         catalog = json.loads((self.root / "out/catalog.json").read_text())
-        self.assertEqual([row["id"] for row in catalog["journeys"]], ["2026-01-01", "2025-12-01"])
-        self.assertEqual(catalog["latest"], "2026-01-01")
-        self.assertTrue(catalog["journeys"][0]["free"])
-        self.assertFalse(catalog["journeys"][1]["free"])  # only the latest is free by definition
+        self.assertEqual([row["id"] for row in catalog["sets"][0]["journeys"]],
+                         ["2026-01-01", "2025-12-01"])
+        self.assertEqual(catalog["sets"][0]["latest"], "2026-01-01")
+        self.assertTrue(catalog["sets"][0]["journeys"][0]["free"])
+        self.assertFalse(catalog["sets"][0]["journeys"][1]["free"])  # only the latest is free
 
     def test_pinned_latest(self):
         jp.package(self.src, self.root / "out", options())
@@ -270,8 +282,8 @@ class PackageTests(unittest.TestCase):
         (older / "journey.html").write_text(HTML, encoding="utf-8")
         jp.package(older, self.root / "out", options(latest="2025-12-01"))
         catalog = json.loads((self.root / "out/catalog.json").read_text())
-        self.assertEqual(catalog["latest"], "2025-12-01")
-        free = {row["id"]: row["free"] for row in catalog["journeys"]}
+        self.assertEqual(catalog["sets"][0]["latest"], "2025-12-01")
+        free = {row["id"]: row["free"] for row in catalog["sets"][0]["journeys"]}
         self.assertEqual(free, {"2026-01-01": False, "2025-12-01": True})
 
 
@@ -294,13 +306,13 @@ class CheckTests(unittest.TestCase):
         self.assertIn("missing", faults[0])
 
     def test_tampered_html_is_caught(self):
-        path = self.out / "journeys/2026-01-01/journey.html"
+        path = self.out / "journeys/cloud/en/2026-01-01/journey.html"
         path.write_text(path.read_text() + "<!-- x -->", encoding="utf-8")
         faults = jp.check_tree(self.out)
         self.assertTrue(any("bytes, catalog says" in fault for fault in faults), faults)
 
     def test_missing_media_is_caught(self):
-        (self.out / "journeys/2026-01-01/journey.html").unlink()
+        (self.out / "journeys/cloud/en/2026-01-01/journey.html").unlink()
         faults = jp.check_tree(self.out)
         self.assertTrue(any("file missing" in fault for fault in faults), faults)
 
@@ -333,6 +345,89 @@ class CheckTests(unittest.TestCase):
         self.assertIn("spike-remote:spike-bucket/journeys", printed)
         self.assertIn("catalog.json", printed)
         self.assertIn("dry run", printed)
+
+
+class SetsAndLanguagesTests(unittest.TestCase):
+    """Issue #5 (sets) and issue #6 (a language twin of the same date) at the contract level."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.out = self.root / "out"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def src(self, name, title="Fixture journey"):
+        path = self.root / name
+        path.mkdir(parents=True)
+        (path / "journey.html").write_text(
+            HTML.replace("Fixture journey", title), encoding="utf-8")
+        return path
+
+    def test_two_sets_keep_their_own_latest_and_abbreviation(self):
+        jp.package(self.src("2026-01-01"), self.out,
+                   options(set="cloud", abbr="CS", set_title="Cloud sandbox"))
+        jp.package(self.src("2025-12-01"), self.out,
+                   options(set="tutorial", abbr="TW", set_title="Tutorials"))
+        catalog = json.loads((self.out / "catalog.json").read_text())
+        self.assertEqual([s["id"] for s in catalog["sets"]], ["cloud", "tutorial"])
+        self.assertEqual(catalog["sets"][0]["latest"], "2026-01-01")
+        self.assertEqual(catalog["sets"][1]["latest"], "2025-12-01")
+        self.assertIn("TW", [s["abbr"] for s in catalog["sets"]])
+
+    def test_a_second_set_reuses_its_abbreviation_when_not_passed(self):
+        jp.package(self.src("2026-01-01"), self.out,
+                   options(set="cloud", abbr="CS", set_title="Cloud sandbox"))
+        jp.package(self.src("2025-12-01"), self.out,
+                   options(set="cloud", abbr=None, set_title=None))
+        catalog = json.loads((self.out / "catalog.json").read_text())
+        self.assertEqual(catalog["sets"][0]["abbr"], "CS")
+        self.assertEqual(catalog["sets"][0]["title"], "Cloud sandbox")
+
+    def test_duplicate_abbreviation_is_a_fault(self):
+        jp.package(self.src("2026-01-01"), self.out,
+                   options(set="cloud", abbr="CS", set_title="Cloud sandbox"))
+        jp.package(self.src("2025-12-01"), self.out,
+                   options(set="tutorial", abbr="TW", set_title="Tutorials"))
+        raw = json.loads((self.out / "catalog.json").read_text())
+        raw["sets"][1]["abbr"] = "CS"
+        with self.assertRaises(jp.JourneyError) as caught:
+            jp.Catalog.from_json(raw, "catalog")
+        self.assertIn("duplicate abbreviation", " ".join(caught.exception.faults))
+
+    def test_cross_set_id_collision_is_a_fault(self):
+        jp.package(self.src("2026-01-01"), self.out,
+                   options(set="cloud", abbr="CS", set_title="Cloud sandbox"))
+        jp.package(self.src("2025-12-01"), self.out,
+                   options(set="tutorial", abbr="TW", set_title="Tutorials"))
+        raw = json.loads((self.out / "catalog.json").read_text())
+        twin = json.loads(json.dumps(raw["sets"][0]["journeys"][0]))
+        for role, ref in twin["files"].items():
+            ref["path"] = ref["path"].replace("journeys/cloud/", "journeys/tutorial/")
+        raw["sets"][1]["journeys"].append(twin)
+        raw["sets"][1]["journeys"].sort(key=lambda row: row["date"], reverse=True)
+        with self.assertRaises(jp.JourneyError) as caught:
+            jp.Catalog.from_json(raw, "catalog")
+        self.assertIn("globally unique", " ".join(caught.exception.faults))
+
+    def test_a_language_twin_shares_the_date_but_not_the_path(self):
+        jp.package(self.src("2026-01-01"), self.out, options())
+        jp.package(self.src("2026-01-01-ja"), self.out,
+                   options(id="2026-01-01", language="ja"))
+        catalog = json.loads((self.out / "catalog.json").read_text())
+        self.assertEqual(catalog["langs"], ["en", "ja"])
+        entries = {row["language"]: row for row in catalog["sets"][0]["journeys"]}
+        self.assertEqual(entries["en"]["files"]["html"]["path"],
+                         "journeys/cloud/en/2026-01-01/journey.html")
+        self.assertEqual(entries["ja"]["files"]["html"]["path"],
+                         "journeys/cloud/ja/2026-01-01/journey.html")
+        self.assertEqual(jp.check_tree(self.out), [])
+
+    def test_a_bad_language_is_refused(self):
+        with self.assertRaises(jp.JourneyError) as caught:
+            jp.package(self.src("2026-01-01"), self.out, options(language="english"))
+        self.assertIn("ISO 639-1", " ".join(caught.exception.faults))
 
 
 if __name__ == "__main__":

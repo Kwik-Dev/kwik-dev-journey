@@ -219,16 +219,18 @@ function J.sync(callback)
       return
     end
     index.catalog = catalog.merge(index.catalog, {
-      journeys = fetched.journeys or {},
+      sets = fetched.sets,
+      journeys = fetched.journeys,
       latest = fetched.latest,
+      langs = fetched.langs,
       baseUrl = fetched.baseUrl,
       etag = etag,
       fetchedAt = paths.stamp(),
     })
     index_json.save(index)
     J._stores:setIndex(index, { entitled = J:entitled() })
-    log("catalog=fetched journeys=%d latest=%s", #index.catalog.journeys,
-      tostring(index.catalog.latest))
+    log("catalog=fetched sets=%d journeys=%d latest=%s", #catalog.rawSets(index),
+      #catalog.journeys(index), tostring(index.catalog.latest))
     -- first run: read in the device's language if the catalog has it (issue #6). Persisted once, so a
     -- later choice in the dropdown is never overwritten.
     if not (index.ui and index.ui.lang) then
@@ -263,7 +265,7 @@ function J.prefetchThumbs()
   local client = J._remote or remote.new{}
   J._remote = client
   local pending = {}
-  for _, entry in ipairs(index.catalog.journeys or {}) do
+  for _, entry in ipairs(catalog.journeys(index)) do
     local thumb = entry.files and entry.files.thumb
     if thumb and thumb.path then
       pending[#pending + 1] = { id = entry.id, url = (J._config.apiBase or "") .. "/" .. thumb.path }
@@ -290,14 +292,24 @@ end
 
 -- ------------------------------------------------------------------ verbs the UI will use
 
+--- One downloader for the process: its queue, its current transfer and its paused id are the
+--- app's single lane (R-13). Building a new one per call silently made every download concurrent.
+function J.downloader()
+  J._downloader = J._downloader or require("custom.journey.downloader").new{ journey = J }
+  return J._downloader
+end
+
 function J.download(id, callback)
-  local downloader = require("custom.journey.downloader")
-  return downloader.new{ journey = J }:enqueue(id, callback)
+  return J:downloader():enqueue(id, callback)
 end
 
 function J.delete(id, callback)
-  local downloader = require("custom.journey.downloader")
-  return downloader.new{ journey = J }:delete(id, callback)
+  return J:downloader():delete(id, callback)
 end
+
+function J.pause() return J:downloader():pause() end
+function J.resume() return J:downloader():resume() end
+function J.cancelTransfers() return J:downloader():cancelAll() end
+function J.transfer() return J:downloader():state() end
 
 return J

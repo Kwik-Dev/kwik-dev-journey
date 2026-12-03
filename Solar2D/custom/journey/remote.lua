@@ -59,7 +59,7 @@ function self_fetchCatalog(self, options, onDone)
     if not ok or type(decoded) ~= "table" then
       return onDone(false, nil, "corrupt", "catalog is not JSON")
     end
-    if decoded.schemaVersion ~= 1 then
+    if decoded.schemaVersion ~= 1 and decoded.schemaVersion ~= 2 then
       -- R-56: a newer catalog is listed but never downloaded from
       return onDone(false, decoded, "schema", "schema " .. tostring(decoded.schemaVersion))
     end

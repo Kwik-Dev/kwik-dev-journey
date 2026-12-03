@@ -61,6 +61,7 @@ local function buildSlotLabels()
   local journey = require("custom.journey")
   local layers = require("custom.journey.layers")
   local format = require("custom.journey.format")
+  local catalog = require("custom.journey.catalog")
   local index = journey.index()
   local src = layers.source(index)
   local entry = index and index.catalog
@@ -80,10 +81,8 @@ local function buildSlotLabels()
 
   local mp4 = (record and record.entry and record.entry.files and record.entry.files.mp4) or {}
   local html = (record and record.entry and record.entry.files and record.entry.files.html) or {}
-  local duration = entry and nil
-  for _, journeyEntry in ipairs(entry and entry.journeys or {}) do
-    if journeyEntry.id == src.id then duration = journeyEntry.durationSec end
-  end
+  local catalogEntry = entry and catalog.find(index, src.id)
+  local duration = catalogEntry and catalogEntry.durationSec
   local minutes = duration and string.format("%d:%02d", math.floor(duration / 60), duration % 60)
 
   row("video", rects.video, string.format("VIDEO · %s%s", format.bytes(mp4.bytes or 0),
@@ -148,12 +147,15 @@ local function build(UI)
   buildHeadline()
   buildSlotLabels()
 
-  -- the bound source, in one line, so a support screenshot says what is on screen
+  -- the bound source, in one line, so a support screenshot says which set and language is on screen
   local src = layers.source(journey.index())
+  local catalog = require("custom.journey.catalog")
+  local entry = catalog.find(journey.index(), src.id)
   local label = display.newText{ parent = group,
     text = (src.kind == "downloaded")
-      and ("DOWNLOADED · " .. tostring(src.id) .. " (" .. require("custom.journey.catalog").lang(
-        journey.index()) .. ")")
+      and ("DOWNLOADED · " .. tostring(entry and entry.setTitle or entry and entry.set or "")
+        .. " · " .. tostring(entry and entry.date or src.id) .. " ("
+        .. catalog.lang(journey.index()) .. ")")
       or "EMBEDDED",
     x = x + w - 12, y = ui.stripCentreY(), font = native.systemFont, fontSize = 10 }
   label.anchorX = 1
@@ -161,8 +163,7 @@ local function build(UI)
 
   -- "a newer journey is ready": only when the catalog advertises something we are not showing
   if layers.pendingNewer(journey.index(), src) then
-    local entry = journey.index() and journey.index().catalog
-    local latestId = entry and entry.latest
+    local latestId = catalog.latestId(journey.index())
     local fresh = display.newRoundedRect(group, x + w * 0.5, y + 14, w - 40, 26, 6)
     fresh:setFillColor(0.85, 0.55, 0.1, 0.95)
     local text = display.newText{ parent = group,

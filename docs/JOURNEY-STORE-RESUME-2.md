@@ -151,3 +151,35 @@ out. The dev server is **not** running.
 `§10.1` of `DESIGN.md` is still the download state machine (this branch only added a UI language and a
 landscape page). The layout is decided in `UI.md`; the viewer's surface rules in `UI.md` §4.0. The
 `2026-01-01-2` id is a documented stopgap, not an oversight — replacing it is item 2 of §3.
+
+---
+
+## 10. After the sets/language session (code half of #5 and #6)
+
+`docs/JOURNEY-STORE-DESIGN.md` §4.2 is now schema v2 and is normative; `UI.md` §4.2 has the bar,
+queue row and settings sheet. What landed, all on `feat/journey-store`:
+
+| item | state |
+| --- | --- |
+| download controls (#5 item 1) | **done** — `downloader.pause/resume/cancelAll`, one downloader per process, queue row in the archive, bar + globe locked while busy, cancel empties the queue |
+| language-aware ids (#5/#6 item 2) | **done** — local key is `<set>__<lang>__<id>`; the catalog keeps the date id; publisher writes `journeys/<set>/<lang>/<id>/` |
+| sets (#5 item 3) | **done** — catalog v2 `sets[]`, per-set `latest`, `barSets` with NEW, settings sheet (`ui.sets.selected/shown/order`), rows filtered by set |
+| language mechanism (#6) | **done** — per-journey `language`, derived `langs`, globe dropdown with endonyms, per-set *and* per-language latest |
+| Japanese content (#6 item 4) | **not code, still outstanding** — the JA fixture ships; the two real sessions need a translated page and a re-recording |
+
+Tests at this tip: `lua tests/run.lua` → **85 passed, 0 failed**; `python3
+Scripts/tests/test_journey_publish.py` → **35 OK** (new: two sets, duplicate abbreviation, cross-set
+id collision, language twin paths, bad language); `journey_publish.py --check` on the dev tree →
+`ok: 5 journey(s) in 2 set(s) …` (sets `cloud/CS` with the two sessions, `fixtures/FX` with the large
+fixture, the EN fixture and its JA twin).
+
+`Scripts/journey_import_sessions.py` now publishes into `--set cloud --abbr CS --set-title "Cloud
+sandbox"` by default, and its `repair_catalog` rewrites a v2 set's `latest`, not a flat catalog.
+
+**Not verified in a Simulator this session.** The screens (bar, queue row, settings sheet) are
+implemented against the numbers in `UI.md` §4.2 and the scripted switches
+(`env.journeyAutoSet`, `env.journeyAutoArchive = "settings" | "cancel"`, `env.journeyAutoPause` +
+`env.journeyAutoResumeMs`) exist to capture them, but no OS-level screenshots were taken. Treat the
+gate evidence in `docs/evidence/journey-store/` as still ending at #4 until that run happens.
+
+Traps found: `KNOWN-ISSUES` §24 (pause is suspend+restart; ids are keys; `shown` is a map).

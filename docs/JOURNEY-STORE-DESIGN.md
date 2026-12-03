@@ -218,43 +218,70 @@ below.
 
 ### 4.2 `catalog.json` — server manifest, the only thing the app fetches to learn what exists
 
+Schema **v2** (issue #5): journeys live inside `sets[]`, one fetch and one ETag for every series.
+
 ```json
 {
-  "schemaVersion": 1,
-  "generatedAt": "2026-12-01T08:02:11Z",
-  "latest": "2026-12-01",
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T08:02:11Z",
   "baseUrl": "https://journeys.kwiksher.com/v1",
-  "journeys": [
+  "langs": ["en", "ja"],
+  "sets": [
     {
-      "id": "2026-12-01",
-      "date": "2026-12-01",
-      "title": "The first page stops being a promise",
-      "subtitle": "Cloud sandbox, week 1",
-      "publishedAt": "2026-12-01T07:41:00Z",
-      "durationSec": 93,
-      "free": true,
-      "files": {
-        "meta":  { "path": "journeys/2026-12-01/meta.json",  "bytes": 512,     "sha256": "…" },
-        "html":  { "path": "journeys/2026-12-01/journey.html","bytes": 1687067, "sha256": "…" },
-        "mp4":   { "path": "journeys/2026-12-01/journey.mp4", "bytes": 33745669,"sha256": "…" },
-        "thumb": { "path": "thumbs/2026-12-01.jpg",           "bytes": 24123,   "sha256": "…" }
-      }
+      "id": "cloud",
+      "abbr": "CS",
+      "title": "Cloud sandbox",
+      "latest": "2026-12-01",
+      "journeys": [
+        {
+          "id": "2026-12-01",
+          "date": "2026-12-01",
+          "title": "The first page stops being a promise",
+          "subtitle": "Cloud sandbox, week 1",
+          "language": "en",
+          "publishedAt": "2026-12-01T07:41:00Z",
+          "durationSec": 93,
+          "free": true,
+          "files": {
+            "meta":  { "path": "journeys/cloud/en/2026-12-01/meta.json",   "bytes": 512,     "sha256": "…" },
+            "html":  { "path": "journeys/cloud/en/2026-12-01/journey.html", "bytes": 1687067, "sha256": "…" },
+            "mp4":   { "path": "journeys/cloud/en/2026-12-01/journey.mp4",  "bytes": 33745669,"sha256": "…" },
+            "thumb": { "path": "thumbs/cloud/en/2026-12-01.jpg",            "bytes": 24123,   "sha256": "…" }
+          }
+        }
+      ]
     }
   ]
 }
 ```
 
-* Sorted by `date` descending; `latest` must exist in `journeys` (validated by the publisher).
-* `path` is bucket-relative and immutable. Media never overwrites a path; a correction is a new
-  `id` (`A-3`).
+* `abbr` is **authored** (1–4 uppercase letters/digits) and unique across sets; `title` is the line
+  the archive prints under the bar. `latest` is **per set** and must exist in that set and be free
+  (US-1 stays per set); a newer journey in the set becomes its latest, publishing an older language
+  twin of an existing one does not.
+* `langs` is **derived** (every `language` in the tree), so the client can build its dropdown before
+  downloading anything. `language` is on the journey, never on the set (a series is partly translated).
+* Storage paths carry the set and the language (`journeys/<set>/<lang>/<id>/…`,
+  `thumbs/<set>/<lang>/<id>.jpg`), so the same date can exist in two languages and one date may not
+  appear in two sets (`--check` rejects both a duplicate abbreviation and a cross-set id collision).
+* Sorted by `date` descending **within each set**; `path` is bucket-relative and immutable. Media
+  never overwrites a path; a correction is a new `id` (`A-3`).
 * `bytes` and `sha256` are mandatory for every role that is present; `mp4` and `thumb` may be
   absent (`R-9`).
-* `thumb` lives at `thumbs/<id>.jpg`, **outside** `journeys/` — it is shop-window content and is
-  served without a token (`R-54`, §11.4). Everything under `journeys/` is paid media.
+* `thumb` lives under `thumbs/`, **outside** `journeys/` — shop-window content, served without a
+  token (`R-54`, §11.4). Everything under `journeys/` is paid media.
 * A catalog whose `schemaVersion` is newer than the client understands is still listed, unknown
-  fields and roles are ignored, and nothing is downloaded from it (`R-56`).
+  fields and roles are ignored, and nothing is downloaded from it (`R-56`). The client accepts v1
+  (flat `latest` + `journeys`) and presents it as one anonymous set, so an install from before the
+  split keeps working.
 * The catalog is authoritative for *listing*: an entry it no longer mentions is hidden, its files
   stay on disk, and it is never auto-downloaded again (`R-55`).
+
+**Client keys.** The catalog keeps the human date `id`; everything local is keyed by
+`<set>__<language>__<id>` (`catalog.key`), which is also the folder name under `journeys/` and the
+thumbnail name, so `index.json → downloads`, `journeys/<id>/` and `thumbs/<id>.jpg` can never collide
+across sets or languages. Per-device set state lives in `index.json → ui.sets = { selected, shown,
+order }`; `ui.lang` is the language being read.
 
 **Precedence.** For bytes, hashes and URLs, `catalog.json` is the single source of truth; a
 journey's own `meta.json` is used only to (a) adopt an orphaned folder during the boot reconcile

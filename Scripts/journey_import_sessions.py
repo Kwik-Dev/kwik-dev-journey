@@ -117,7 +117,7 @@ def import_one(row: dict, into: Path, copy: str = "") -> Path:
     return target
 
 
-def repair_catalog(root: Path) -> None:
+def repair_catalog(root: Path, set_id: str) -> None:
     """A `--latest` pin that was written before its journey exists makes every later publish fail
     the tree check. Reset such a pin to the newest id that is actually there; say so, do not hide it.
     """
@@ -125,24 +125,30 @@ def repair_catalog(root: Path) -> None:
     if not path.exists():
         return
     catalog = json.loads(path.read_text())
-    rows = catalog.get("journeys", [])
-    ids = sorted(entry["id"] for entry in rows)
-    if not ids:
-        return
-    if catalog.get("latest") not in ids:
-        print(f"repair: catalog latest {catalog['latest']!r} is not in the tree; "
-              f"resetting to {ids[-1]!r}", file=sys.stderr)
-        catalog["latest"] = ids[-1]
-    # the publisher enforces "only the latest is free" (US-1) on every write, so a hand-repaired
-    # `latest` has to carry that with it or the next check fails
-    for entry in rows:
-        entry["free"] = entry["id"] == catalog["latest"]
+    for journey_set in catalog.get("sets", []):
+        if journey_set.get("id") != set_id:
+            continue
+        rows = journey_set.get("journeys", [])
+        ids = sorted(entry["id"] for entry in rows)
+        if not ids:
+            continue
+        if journey_set.get("latest") not in ids:
+            print(f"repair: set {set_id} latest {journey_set.get('latest')!r} is not in the tree; "
+                  f"resetting to {ids[-1]!r}", file=sys.stderr)
+            journey_set["latest"] = ids[-1]
+        # the publisher enforces "only the latest is free" (US-1) on every write, so a hand-repaired
+        # `latest` has to carry that with it or the next check fails
+        for entry in rows:
+            entry["free"] = entry["id"] == journey_set["latest"]
     path.write_text(json.dumps(catalog, indent=2, sort_keys=True) + "\n")
 
 
-def publish(folder: Path, latest: str | None, root: Path, quiet: bool) -> int:
+def publish(folder: Path, latest: str | None, root: Path, quiet: bool,
+            set_id: str, abbr: str, set_title: str, language: str) -> int:
     command = [sys.executable, str(REPO / "Scripts" / "journey_publish.py"),
-               "--src", str(folder), "--out", str(root), "--force"]
+               "--src", str(folder), "--out", str(root), "--force",
+               "--set", set_id, "--abbr", abbr, "--set-title", set_title,
+               "--language", language]
     if latest:
         command += ["--latest", latest]
     if quiet:
@@ -161,6 +167,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=REPO / "out" / "v1",
                         help="publish tree root (default out/v1)")
     parser.add_argument("--latest", help="pin catalog latest (default: the newest imported id)")
+    parser.add_argument("--set", default="cloud", help="set id (default: cloud)")
+    parser.add_argument("--abbr", default="CS", help="authored set abbreviation (default: CS)")
+    parser.add_argument("--set-title", default="Cloud sandbox", help="the set's full title")
     parser.add_argument("--import", dest="do_import", action="store_true", help="copy the pairs")
     parser.add_argument("--publish", dest="do_publish", action="store_true",
                         help="run journey_publish.py for every imported folder")
@@ -203,14 +212,15 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if options.do_publish:
-        repair_catalog(options.out)
+        repair_catalog(options.out, options.set)
         # Date order matters: each publish makes the newest date the catalog's `latest`, and the
         # publisher enforces US-1 on every write — only the latest is free. So the last folder
         # published ends up free and every earlier one ends up paid, which is the archive the
         # paywall exists for. No `--free` flag is needed and none would help.
         for row in rows:
             print(f"publishing {row['id']}")
-            code = publish(options.into / row["id"], None, options.out, options.quiet)
+            code = publish(options.into / row["id"], None, options.out, options.quiet,
+                           options.set, options.abbr, options.set_title, "en")
             if code != 0:
                 print(f"publish failed for {row['id']} (exit {code})", file=sys.stderr)
                 return code
@@ -218,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
         if options.latest and options.latest != rows[-1]["id"]:
             print(f"pinning latest {options.latest}")
             code = publish(options.into / options.latest, options.latest, options.out,
-                           options.quiet)
+                           options.quiet, options.set, options.abbr, options.set_title, "en")
             if code != 0:
                 return code
 

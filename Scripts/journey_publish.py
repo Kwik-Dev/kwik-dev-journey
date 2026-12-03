@@ -43,14 +43,16 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
-#: every role a journey may carry, and the file name it gets inside `journeys/<id>/`
+#: every role a journey may carry, and the file name it gets inside `journeys/<set>/<lang>/<id>/`
 ROLE_NAMES = {"meta": "meta.json", "html": "journey.html", "mp4": "journey.mp4"}
 THUMB_NAME = "thumb.jpg"
 
 ID_RE = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2})(?:-(?P<seq>\d+))?$")
 LANG_RE = re.compile(r"^[a-z]{2}$")
+SET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+ABBR_RE = re.compile(r"^[A-Z0-9]{1,4}$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 
@@ -138,8 +140,9 @@ class Meta:
         faults: list[str] = []
         if not isinstance(raw, dict):
             raise JourneyError(f"{where}: meta.json is not an object")
-        if raw.get("schemaVersion") != SCHEMA_VERSION:
-            faults.append(f"{where}: schemaVersion must be {SCHEMA_VERSION}")
+        # meta.json gained no fields in schema v2; a v1 meta in an old tree stays readable
+        if raw.get("schemaVersion") not in (1, SCHEMA_VERSION):
+            faults.append(f"{where}: schemaVersion must be 1 or {SCHEMA_VERSION}")
         jid = raw.get("id")
         if not isinstance(jid, str) or not ID_RE.match(jid):
             faults.append(f"{where}: id '{jid}' is not YYYY-MM-DD or YYYY-MM-DD-n")
@@ -213,7 +216,7 @@ class Meta:
 
 @dataclasses.dataclass
 class Entry:
-    """One `catalog.json → journeys[]` row: everything the archive grid needs."""
+    """One journey in a set: everything the archive grid needs."""
 
     id: str
     date: str
@@ -225,9 +228,10 @@ class Entry:
     durationSec: int | None
     free: bool
     files: dict[str, CatalogRole]
+    set: str = ""
 
     @classmethod
-    def from_json(cls, raw: Any, where: str) -> "Entry":
+    def from_json(cls, raw: Any, where: str, set_id: str = "") -> "Entry":
         faults: list[str] = []
         if not isinstance(raw, dict):
             raise JourneyError(f"{where}: catalog entry is not an object")
@@ -240,6 +244,10 @@ class Entry:
         title = raw.get("title")
         if not isinstance(title, str) or not title.strip():
             faults.append(f"{where}: title is empty")
+        language = str(raw.get("language") or "en")
+        if not LANG_RE.match(language):
+            faults.append(f"{where}: language '{language}' is not an ISO 639-1 code")
+        prefix = f"journeys/{set_id}/{language}/{jid}" if set_id else f"journeys/{jid}"
         files_raw = raw.get("files")
         files: dict[str, CatalogRole] = {}
         if not isinstance(files_raw, dict) or not files_raw:
@@ -254,12 +262,13 @@ class Entry:
                     files[role] = CatalogRole.from_json(role, value, where)
                 except JourneyError as exc:
                     faults.extend(exc.faults)
-            if isinstance(files.get("thumb"), CatalogRole) and not files["thumb"].path.startswith("thumbs/"):
-                faults.append(f"{where}: thumb must live under thumbs/, not {files['thumb'].path}")
+            thumb = files.get("thumb")
+            if isinstance(thumb, CatalogRole) and not thumb.path.startswith("thumbs/"):
+                faults.append(f"{where}: thumb must live under thumbs/, not {thumb.path}")
             for role in ("meta", "html", "mp4"):
                 ref = files.get(role)
-                if isinstance(ref, CatalogRole) and isinstance(jid, str) and not ref.path.startswith(f"journeys/{jid}/"):
-                    faults.append(f"{where}: {role} path '{ref.path}' is not under journeys/{jid}/")
+                if isinstance(ref, CatalogRole) and isinstance(jid, str) and not ref.path.startswith(prefix + "/"):
+                    faults.append(f"{where}: {role} path '{ref.path}' is not under {prefix}/")
         if faults:
             raise JourneyError(faults)
         return cls(
@@ -269,10 +278,11 @@ class Entry:
             subtitle=str(raw.get("subtitle") or ""),
             description=str(raw.get("description") or ""),
             publishedAt=str(raw.get("publishedAt") or ""),
-            language=str(raw.get("language") or "en"),
+            language=language,
             durationSec=raw.get("durationSec"),
             free=bool(raw.get("free", False)),
             files=files,
+            set=set_id,
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -293,56 +303,125 @@ class Entry:
 
 
 @dataclasses.dataclass
+class JourneySet:
+    """One series in `catalog.json → sets[]`. `abbr` is authored, never derived (issue #5)."""
+
+    id: str
+    abbr: str
+    title: str
+    latest: str | None
+    journeys: list[Entry]
+
+    @classmethod
+    def from_json(cls, raw: Any, where: str) -> "JourneySet":
+        faults: list[str] = []
+        if not isinstance(raw, dict):
+            raise JourneyError(f"{where}: set is not an object")
+        sid = raw.get("id")
+        if not isinstance(sid, str) or not SET_ID_RE.match(sid):
+            faults.append(f"{where}: set id '{sid}' must be lowercase letters, digits, - or _")
+        abbr = raw.get("abbr")
+        if not isinstance(abbr, str) or not ABBR_RE.match(abbr):
+            faults.append(f"{where}: abbr '{abbr}' must be 1-4 uppercase letters or digits")
+        title = raw.get("title")
+        if not isinstance(title, str) or not title.strip():
+            faults.append(f"{where}: set title is empty")
+        latest = raw.get("latest")
+        rows = raw.get("journeys")
+        entries: list[Entry] = []
+        if not isinstance(rows, list):
+            faults.append(f"{where}: journeys must be a list")
+        elif rows:
+            if not isinstance(latest, str) or not latest:
+                faults.append(f"{where}: latest is missing")
+            seen_lang: set[tuple[str, str]] = set()
+            for position, row in enumerate(rows):
+                try:
+                    entry = Entry.from_json(row, f"{where}: journeys[{position}]", str(sid))
+                except JourneyError as exc:
+                    faults.extend(exc.faults)
+                    continue
+                # one entry per (id, language): the same date in ja and en is the point of issue #6
+                if (entry.id, entry.language) in seen_lang:
+                    faults.append(f"{where}: '{entry.id}' appears twice in '{entry.language}'")
+                seen_lang.add((entry.id, entry.language))
+                entries.append(entry)
+            ids = {entry.id for entry in entries}
+            if isinstance(latest, str) and latest not in ids:
+                faults.append(f"{where}: latest '{latest}' is not in this set")
+            if [e.date for e in entries] != sorted((e.date for e in entries), reverse=True):
+                faults.append(f"{where}: journeys are not sorted by date descending")
+            for entry in entries:
+                if entry.id == latest and not entry.free:
+                    faults.append(f"{where}: latest '{entry.id}' must be free (US-1)")
+        if faults:
+            raise JourneyError(faults)
+        return cls(id=sid, abbr=abbr, title=title.strip(), latest=latest, journeys=entries)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "abbr": self.abbr,
+            "title": self.title,
+            "latest": self.latest,
+            "journeys": [entry.to_json() for entry in self.journeys],
+        }
+
+
+@dataclasses.dataclass
 class Catalog:
     """`catalog.json` — the only thing the app fetches to learn what exists."""
 
     schemaVersion: int
     generatedAt: str
-    latest: str
     baseUrl: str
-    journeys: list[Entry]
+    sets: list[JourneySet]
 
     @classmethod
     def from_json(cls, raw: Any, where: str) -> "Catalog":
         faults: list[str] = []
         if not isinstance(raw, dict):
             raise JourneyError(f"{where}: catalog.json is not an object")
-        if raw.get("schemaVersion") != SCHEMA_VERSION:
-            faults.append(f"{where}: schemaVersion must be {SCHEMA_VERSION}")
-        latest = raw.get("latest")
+        # meta.json gained no fields in schema v2; a v1 meta in an old tree stays readable
+        if raw.get("schemaVersion") not in (1, SCHEMA_VERSION):
+            faults.append(f"{where}: schemaVersion must be 1 or {SCHEMA_VERSION}")
         base_url = raw.get("baseUrl")
         if not isinstance(base_url, str) or not base_url.startswith(("http://", "https://")):
             faults.append(f"{where}: baseUrl must be an http(s) URL")
-        rows = raw.get("journeys")
-        entries: list[Entry] = []
+        rows = raw.get("sets")
+        sets: list[JourneySet] = []
         if not isinstance(rows, list):
-            faults.append(f"{where}: journeys must be a list")
+            faults.append(f"{where}: sets must be a list")
         else:
-            seen: set[str] = set()
+            seen_ids: set[str] = set()
+            seen_abbr: dict[str, str] = {}
+            id_owner: dict[str, str] = {}
             for index, row in enumerate(rows):
                 try:
-                    entry = Entry.from_json(row, f"{where}: journeys[{index}]")
+                    journey_set = JourneySet.from_json(row, f"{where}: sets[{index}]")
                 except JourneyError as exc:
                     faults.extend(exc.faults)
                     continue
-                if entry.id in seen:
-                    faults.append(f"{where}: duplicate id '{entry.id}'")
-                seen.add(entry.id)
-                entries.append(entry)
-            if not entries and rows:
-                pass
-            if latest is not None and latest not in seen:
-                faults.append(f"{where}: latest '{latest}' is not in journeys")
-            if entries and latest is None:
-                faults.append(f"{where}: latest is missing")
-            if entries and [e.date for e in entries] != sorted((e.date for e in entries), reverse=True):
-                faults.append(f"{where}: journeys are not sorted by date descending")
-            for entry in entries:
-                if entry.id == latest and not entry.free:
-                    faults.append(f"{where}: latest '{entry.id}' must be free (US-1)")
+                if journey_set.id in seen_ids:
+                    faults.append(f"{where}: duplicate set id '{journey_set.id}'")
+                seen_ids.add(journey_set.id)
+                if journey_set.abbr in seen_abbr:
+                    faults.append(f"{where}: duplicate abbreviation '{journey_set.abbr}' "
+                                  f"(sets {seen_abbr[journey_set.abbr]} and {journey_set.id})")
+                seen_abbr.setdefault(journey_set.abbr, journey_set.id)
+                for entry in journey_set.journeys:
+                    # ids stay globally unique: a date in two sets is a collision, a second language
+                    # of the same date inside one set is the point of issue #6
+                    owner = id_owner.get(entry.id)
+                    if owner is not None and owner != journey_set.id:
+                        faults.append(f"{where}: id '{entry.id}' is in sets '{owner}' and "
+                                      f"'{journey_set.id}' — ids must stay globally unique")
+                    id_owner.setdefault(entry.id, journey_set.id)
+                sets.append(journey_set)
+
             declared = raw.get("langs")
+            have = {entry.language for s in sets for entry in s.journeys}
             if declared is not None:
-                have = {entry.language for entry in entries}
                 if not isinstance(declared, list):
                     faults.append(f"{where}: langs must be a list")
                 else:
@@ -358,21 +437,29 @@ class Catalog:
         return cls(
             schemaVersion=SCHEMA_VERSION,
             generatedAt=str(raw.get("generatedAt") or ""),
-            latest=str(latest or ""),
             baseUrl=base_url,
-            journeys=entries,
+            sets=sets,
         )
+
+    @property
+    def journeys(self) -> list[Entry]:
+        return [entry for journey_set in self.sets for entry in journey_set.journeys]
+
+    def find_set(self, set_id: str) -> JourneySet | None:
+        for journey_set in self.sets:
+            if journey_set.id == set_id:
+                return journey_set
+        return None
 
     def to_json(self) -> dict[str, Any]:
         return {
             "schemaVersion": self.schemaVersion,
             "generatedAt": self.generatedAt,
-            "latest": self.latest,
             "baseUrl": self.baseUrl,
             # derived, never authored: the languages this tree actually contains, so the client can
             # build its dropdown before downloading anything (issue #6)
             "langs": sorted({entry.language for entry in self.journeys}),
-            "journeys": [entry.to_json() for entry in self.journeys],
+            "sets": [journey_set.to_json() for journey_set in self.sets],
         }
 
 
@@ -508,7 +595,26 @@ def package(src: Path, out: Path, options: argparse.Namespace) -> dict[str, Any]
     if not title:
         raise JourneyError(f"{src}: no title given and journey.html has no <title>")
 
-    journey_dir = out / "journeys" / jid
+    set_id = getattr(options, "set", None) or "main"
+    if not SET_ID_RE.match(set_id):
+        raise JourneyError(f"set '{set_id}' must be lowercase letters, digits, - or _")
+    catalog_path = out / "catalog.json"
+    catalog = (Catalog.from_json(read_json(catalog_path), str(catalog_path))
+               if catalog_path.exists() else None)
+    existing_set = catalog.find_set(set_id) if catalog else None
+    abbr = (getattr(options, "abbr", None)
+            or (existing_set.abbr if existing_set else ("MN" if set_id == "main" else None)))
+    if not isinstance(abbr, str) or not ABBR_RE.match(abbr):
+        raise JourneyError(f"set '{set_id}': --abbr must be 1-4 uppercase letters or digits")
+    set_title = (getattr(options, "set_title", None)
+                 or (existing_set.title if existing_set else "Journeys"))
+    language = options.language or "en"
+    if not LANG_RE.match(language):
+        raise JourneyError(f"language '{language}' is not an ISO 639-1 code (en, ja, …)")
+
+    # `journeys/<set>/<lang>/<id>/`: the set and language are part of the storage path, so two
+    # languages of one date never overwrite each other (issue #6)
+    journey_dir = out / "journeys" / set_id / language / jid
     journey_dir.mkdir(parents=True, exist_ok=True)
 
     files: dict[str, FileRole] = {}
@@ -536,7 +642,7 @@ def package(src: Path, out: Path, options: argparse.Namespace) -> dict[str, Any]
         install(mp4_src, "mp4")
 
     thumb_src = src / THUMB_NAME
-    thumb_target = out / "thumbs" / f"{jid}.jpg"
+    thumb_target = out / "thumbs" / set_id / language / f"{jid}.jpg"
     if thumb_src.exists():
         thumb_target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(thumb_src, thumb_target)
@@ -560,7 +666,7 @@ def package(src: Path, out: Path, options: argparse.Namespace) -> dict[str, Any]
         subtitle=options.subtitle or "",
         description=description,
         publishedAt=options.published_at or utc_now(),
-        language=options.language or "en",
+        language=language,
         durationSec=duration,
         free=bool(options.free),
         tags=list(options.tags or []),
@@ -571,41 +677,61 @@ def package(src: Path, out: Path, options: argparse.Namespace) -> dict[str, Any]
     meta_bytes = (journey_dir / "meta.json").stat().st_size
     entry_files: dict[str, CatalogRole] = {
         "meta": CatalogRole(bytes=meta_bytes, sha256=sha256_file(journey_dir / "meta.json"),
-                            path=f"journeys/{jid}/meta.json"),
+                            path=f"journeys/{set_id}/{language}/{jid}/meta.json"),
     }
     for role, ref in files.items():
         if role == "thumb":
-            entry_files[role] = CatalogRole(bytes=ref.bytes, sha256=ref.sha256, path=f"thumbs/{jid}.jpg")
+            entry_files[role] = CatalogRole(bytes=ref.bytes, sha256=ref.sha256,
+                                            path=f"thumbs/{set_id}/{language}/{jid}.jpg")
         else:
             entry_files[role] = CatalogRole(bytes=ref.bytes, sha256=ref.sha256,
-                                            path=f"journeys/{jid}/{ROLE_NAMES[role]}")
+                                            path=f"journeys/{set_id}/{language}/{jid}/{ROLE_NAMES[role]}")
 
     catalog_path = out / "catalog.json"
-    if catalog_path.exists():
-        catalog = Catalog.from_json(read_json(catalog_path), str(catalog_path))
-    else:
-        catalog = Catalog(SCHEMA_VERSION, utc_now(), "", options.base_url, [])
+    if catalog is None:
+        catalog = Catalog(SCHEMA_VERSION, utc_now(), options.base_url, [])
 
-    catalog.journeys = [row for row in catalog.journeys if row.id != jid]
-    catalog.journeys.append(
+    journey_set = catalog.find_set(set_id)
+    if journey_set is None:
+        journey_set = JourneySet(id=set_id, abbr=abbr, title=set_title, latest=None, journeys=[])
+        catalog.sets.append(journey_set)
+    else:
+        # re-publishing may refine the authored label, never silently rename an abbreviation
+        journey_set.abbr = abbr
+        journey_set.title = set_title
+
+    journey_set.journeys = [row for row in journey_set.journeys
+                            if not (row.id == jid and row.language == language)]
+    journey_set.journeys.append(
         Entry(id=jid, date=date, title=title, subtitle=meta.subtitle, description=meta.description,
-          language=meta.language,
-              publishedAt=meta.publishedAt, durationSec=duration, free=meta.free,
-              files=entry_files)
+              language=language, publishedAt=meta.publishedAt, durationSec=duration, free=meta.free,
+              files=entry_files, set=set_id)
     )
-    catalog.journeys.sort(key=lambda row: (row.date, row.id), reverse=True)
+    journey_set.journeys.sort(key=lambda row: (row.date, row.id), reverse=True)
     catalog.baseUrl = options.base_url
     catalog.generatedAt = utc_now()
-    catalog.latest = options.latest or catalog.journeys[0].id
-    for row in catalog.journeys:  # the latest journey is free by definition (US-1)
-        row.free = row.id == catalog.latest
+    if options.latest:
+        if options.latest not in {row.id for row in journey_set.journeys}:
+            raise JourneyError(f"--latest '{options.latest}' is not in set '{set_id}'")
+        journey_set.latest = options.latest
+    elif not journey_set.latest:
+        journey_set.latest = journey_set.journeys[0].id
+    else:
+        # a newer journey becomes the set's latest; an older language twin of an existing one does not
+        newest = journey_set.journeys[0]
+        current = next((row for row in journey_set.journeys if row.id == journey_set.latest), None)
+        if current is None or newest.date > current.date:
+            journey_set.latest = newest.id
+    for row in journey_set.journeys:  # the latest journey is free by definition (US-1, per set)
+        row.free = row.id == journey_set.latest
 
     payload = catalog.to_json()
     write_json(catalog_path, payload)
     Catalog.from_json(payload, str(catalog_path))  # never write something --check would reject
 
-    return {"id": jid, "journey": str(journey_dir), "catalog": str(catalog_path),
-            "latest": catalog.latest, "roles": sorted(entry_files)}
+    return {"id": jid, "set": set_id, "language": language, "journey": str(journey_dir),
+            "catalog": str(catalog_path), "latest": journey_set.latest,
+            "roles": sorted(entry_files)}
 
 
 # --------------------------------------------------------------------------- check
@@ -623,7 +749,7 @@ def check_tree(root: Path) -> list[str]:
 
     seen_files: dict[str, str] = {}
     for entry in catalog.journeys:
-        where = f"{catalog_path}: {entry.id}"
+        where = f"{catalog_path}: {entry.set}/{entry.language}/{entry.id}"
         for role, ref in entry.files.items():
             target = root / ref.path
             if not target.exists():
@@ -651,6 +777,8 @@ def check_tree(root: Path) -> list[str]:
                 continue
             if meta.id != entry.id:
                 faults.append(f"{where}: meta.json id is '{meta.id}'")
+            if meta.language != entry.language:
+                faults.append(f"{where}: meta.json language is '{meta.language}'")
             if meta.title != entry.title:
                 faults.append(f"{where}: meta.json title differs from the catalog")
             for role, ref in meta.files.items():
@@ -723,6 +851,10 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--upload", action="store_true", help="send the tree to R2 through rclone")
     parser.add_argument("--out", type=Path, default=Path("out/v1"), help="tree root (default out/v1)")
     parser.add_argument("--root", type=Path, help="tree root for --check/--upload (alias of --out)")
+    parser.add_argument("--set", default="main",
+                        help="set id this journey belongs to (default: main)")
+    parser.add_argument("--abbr", help="authored 1-4 character abbreviation for the set (CS, TW, …)")
+    parser.add_argument("--set-title", default=None, help="the set's full title under the bar")
     parser.add_argument("--id", help="journey id (default: the source folder name)")
     parser.add_argument("--date", help="YYYY-MM-DD (default: the id's date part)")
     parser.add_argument("--title", help="defaults to the HTML <title>")
@@ -734,7 +866,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--duration", type=int, help="seconds (default: probed from the mp4)")
     parser.add_argument("--free", action="store_true", help="free even if not the latest")
     parser.add_argument("--tags", nargs="*", default=[])
-    parser.add_argument("--latest", help="pin the catalog's latest id (default: newest date)")
+    parser.add_argument("--latest", help="pin the set's latest id (default: newest date in the set)")
     parser.add_argument("--base-url", default="http://127.0.0.1:8088/v1",
                         help="catalog baseUrl (default: the local dev server)")
     parser.add_argument("--force", action="store_true", help="dev only: overwrite identical-path media")
@@ -758,7 +890,9 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             catalog = Catalog.from_json(read_json(root / "catalog.json"), str(root / "catalog.json"))
             roles = sum(len(entry.files) for entry in catalog.journeys)
-            print(f"ok: {len(catalog.journeys)} journey(s), latest {catalog.latest}, {roles} role(s) verified")
+            latest = ", ".join(f"{s.id}:{s.latest}" for s in catalog.sets) or "none"
+            print(f"ok: {len(catalog.journeys)} journey(s) in {len(catalog.sets)} set(s), "
+                  f"latest {latest}, {roles} role(s) verified")
             return 0
 
         if options.upload:
@@ -767,9 +901,10 @@ def main(argv: list[str] | None = None) -> int:
         if options.src:
             result = package(options.src, root, options)
             if not options.quiet:
-                print(f"packaged {result['id']}: {', '.join(result['roles'])}")
+                print(f"packaged {result['set']}/{result['language']}/{result['id']}: "
+                      f"{', '.join(result['roles'])}")
                 print(f"  journey {result['journey']}")
-                print(f"  catalog {result['catalog']} (latest {result['latest']})")
+                print(f"  catalog {result['catalog']} (set latest {result['latest']})")
             faults = check_tree(root)
             if faults:
                 for fault in faults:

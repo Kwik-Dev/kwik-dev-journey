@@ -576,3 +576,24 @@ authored page, and the chrome asks `layers.currentRects()` instead of assuming t
 Verified: `[pageLayout] orientation landscapeRight -> latest_landscape ok=true`,
 `orientation portrait -> latest ok=true`, both screenshots captured; the layout is right in both
 directions with no console errors.
+
+## 24. Pause cannot pause the network, and a transfer is addressed by a key, not a date — `note`
+
+Two facts found while wiring issue #5's download controls and the set/language namespace. Neither is
+a bug; both cost an hour if they are rediscovered.
+
+* **`pause` is `suspend` + cancel + restart.** Solar2D's `network.download` has no pause, and this
+  build's resume path restarts from zero anyway (§18), so `downloader.pause()` applies
+  `downloading --suspend--> pending`, cancels the handle, holds the pump and keeps the queue. Resume
+  re-enqueues the same id. The ledger is truthful (`pending`), the bytes are not preserved. A network
+  callback can still fire after `_finish()` cleared the tree, so `_tick` returns early when
+  `self.tree` is nil.
+* **Ids are namespaced.** The catalog's `id` is still the date (`2026-11-28`), but every local
+  address — `index.json → downloads`, `journeys/<id>/`, `thumbs/<id>.jpg`, the argument to
+  `journey.download/open/delete` — is `catalog.key = "<set>__<language>__<id>"`, e.g.
+  `cloud__en__2026-11-28`. Pass a bare date and `catalog.find` resolves it only when it is
+  unambiguous; across two sets it returns nil on purpose. `paths.lua` needs no nesting because the
+  key is flat.
+* **`ui.sets.shown` is a map, not a list.** `setShown()` writes `{ id = true }` and an empty map means
+  "show every set", so never ask it for `#shown` — Lua's length operator is 0 for a string-keyed
+  table, which silently turned "hide one set" into "show all" until `next(shown) == nil` replaced it.

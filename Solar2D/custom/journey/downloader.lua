@@ -32,6 +32,9 @@ function M.new(deps)
     queue = {},
     running = false,
     current = nil,
+    -- `hold` stops the pump without emptying the queue (pause), `pausedId` is the journey to resume
+    hold = false,
+    pausedId = nil,
   }
   setmetatable(self, { __index = M })
   return self
@@ -45,6 +48,7 @@ function M.enqueue(self, id, callback)
     if callback then callback(false, "no_index") end
     return nil, "no_index"
   end
+  if self.pausedId == id then self.pausedId = nil self.hold = false end
   for _, queued in ipairs(self.queue) do
     if queued.id == id then return nil, "already_queued" end
   end
@@ -90,6 +94,7 @@ function M.queueMap(self)
 end
 
 function M._pump(self)
+  if self.hold then return end
   if self.running or #self.queue == 0 then return end
   local item = table.remove(self.queue, 1)
   self.running = true
@@ -190,7 +195,7 @@ function M._fetch(self, bb, entry, record, id)
     relative = relative,
     -- a bare name in the Application Support ROOT: network.download does not create the folder
     -- for a path, so staging happens beside index.json and the commit renames it into journeys/<id>/
-    tempName = string.format("dl-%s-%s.part", id, role),
+    tempName = string.format("dl-%s-%s.part", tostring(id):gsub("[/\\:]", "_"), role),
     token = cfg.mediaToken and cfg.token or nil,
     bytes = remoteFile.bytes,
     etag = remoteFile.sha256,
@@ -345,6 +350,8 @@ function M._cancelWatchdog(self)
 end
 
 function M._tick(self)
+  -- a cancelled transfer can call back after `_finish` cleared the tree
+  if not self.tree then return end
   -- A network callback can land while a tick is running (and the download module may even call the
   -- listener synchronously). `again` makes that a queued re-tick instead of a lost one.
   if self.ticking then
@@ -404,12 +411,70 @@ end
 
 -- ------------------------------------------------------------------ verbs
 
+--- Pause: suspend the running transfer back to `pending`, keep everything queued, and stop the
+--- pump. `fsm` already models `downloading --suspend--> pending` (T-3.4); the network half cannot be
+--- paused in place, so the transfer is cancelled and resume restarts it from zero (KNOWN-ISSUES §18).
+function M.pause(self)
+  if not self.current then return false, "idle" end
+  self.hold = true
+  local record = self.story and self.story.record
+  self.pausedId = record and record.id or nil
+  self:_cancelWatchdog()
+  if record then
+    if fsm.next(record.status, "suspend") then
+      fsm.apply(record, "suspend", nil, log)
+    else
+      fsm.apply(record, "fail", "paused", log)   -- verifying has no `suspend` edge
+    end
+    index_json.save(self.journey.index())
+  end
+  self:remoteClient():cancel()
+  log("pause id=%s -> pending (queue held, %d waiting)", tostring(self.pausedId), #self.queue)
+  self:_finish(false, "paused")
+  return true
+end
+
+--- Resume the paused journey: it re-enters the queue and the pump restarts.
+function M.resume(self)
+  local id = self.pausedId
+  if not id then return false, "not_paused" end
+  self.pausedId = nil
+  self.hold = false
+  log("resume id=%s", tostring(id))
+  return self:enqueue(id)
+end
+
+--- Cancel the running transfer and empty the queue (issue #5's lock is released by this).
+function M.cancelAll(self)
+  self.hold = false
+  self.pausedId = nil
+  local queued = self.queue
+  self.queue = {}
+  for _, item in ipairs(queued) do
+    if item.callback then item.callback(false, "cancelled") end
+  end
+  if self.current then
+    self:cancel()
+  else
+    if self.journey and self.journey.stores then
+      self.journey.stores():setQueue({})
+    end
+    log("cancel: queue emptied (%d waiting), nothing running", #queued)
+  end
+  return true
+end
+
 function M.cancel(self)
   self:_cancelWatchdog()
   if self.bb and self.bb.id then
     local record = self.story and self.story.record
     if record then
-      fsm.apply(record, "cancel", nil, log)
+      -- `cancel` is only legal from `downloading`; a verifying entry goes back through `fail`
+      if not fsm.next(record.status, "cancel") then
+        fsm.apply(record, "fail", "cancelled", log)
+      else
+        fsm.apply(record, "cancel", nil, log)
+      end
       index_json.save(self.journey.index())
     end
   end
@@ -421,6 +486,16 @@ function M.cancel(self)
     end
   end
   self:_finish(false, "cancelled")
+end
+
+--- What the archive's queue row needs: is anything moving, and is it paused?
+function M.state(self)
+  return {
+    busy = self.current ~= nil or #self.queue > 0,
+    paused = self.pausedId ~= nil,
+    id = self.current and self.current.id or self.pausedId,
+    waiting = #self.queue,
+  }
 end
 
 function M.delete(self, id, callback)
