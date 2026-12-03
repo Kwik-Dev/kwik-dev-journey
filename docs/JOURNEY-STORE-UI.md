@@ -201,7 +201,15 @@ The page owns the layout; the store adds the chip row, one line of text, and the
 * `ARCHIVE` chip: left edge `plate.x`, `88 × 22`, `y = strip centre`.
 * Source line (`DOWNLOADED · 2026-01-01` or `EMBEDDED`): right edge `plate.right`, `y = strip centre`,
   10 pt, 58 % grey.
-* `NEW JOURNEY READY` affordance, when present: `plate.w - 40 × 26` at `plate.centreX, plate.y + 14`.
+* **The same header as the archive** (`header.lua`, §4.2): set abbreviations, selected set's title
+  with `NEW`, the globe and the gear, drawn as the top band of the plate. `NEW JOURNEY READY` as a
+  separate banner is gone — `NEW` lives next to the set title, on both pages.
+* Switching a set or a language **re-seats the two native layers in place** (`layers.rebind()`:
+  `web:request` / `video:load`, the same `properties` write `bind()` does) and repaints the chrome.
+  It does not rebuild the page: a same-page rebuild dies in `sceneHandler` (§23). Embedded fallback
+  restores the authored `properties` captured before the first `bind()`.
+* Landscape derived slots start lower (`margin + 34 + 26`) so the header band does not sit on the
+  headline; the authored `latest_landscape` page is already below it and is unchanged.
 
 ### 4.2 archive — grid
 

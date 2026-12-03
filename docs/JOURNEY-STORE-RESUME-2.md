@@ -176,6 +176,11 @@ fixture, the EN fixture and its JA twin).
 `Scripts/journey_import_sessions.py` now publishes into `--set cloud --abbr CS --set-title "Cloud
 sandbox"` by default, and its `repair_catalog` rewrites a v2 set's `latest`, not a flat catalog.
 
+The header (`custom/journey/header.lua`) is shared by `latest` and `archive`: set bar, selected-set
+title + `NEW`, globe and gear are one band on both pages. Switching set/language on `latest`
+re-seats the native layers in place (`layers.rebind`) and repaints the chrome, rather than rebuilding
+the page. The language chip is a header control, not a strip one.
+
 **Not verified in a Simulator this session.** The screens (bar, queue row, settings sheet) are
 implemented against the numbers in `UI.md` §4.2 and the scripted switches
 (`env.journeyAutoSet`, `env.journeyAutoArchive = "settings" | "cancel"`, `env.journeyAutoPause` +

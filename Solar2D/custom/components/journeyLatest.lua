@@ -5,6 +5,7 @@
 -- files are exporter output and may only carry a prelude line (AD-1).
 
 local ui = require("custom.journey.ui")
+local header = require("custom.journey.header")
 
 local M = {}
 
@@ -31,6 +32,7 @@ function M.gotoPage(name, effect) return gotoPage(name, effect) end
 local state_visible = false
 local nav_done = false
 local currentPage = "latest"   -- the page the chrome is drawn for: `latest` or `latest_landscape`
+local state_UI = nil           -- kept for layers.rebind: the header can reseat the native views
 
 --- One glyph per surface kind: a play triangle for the movie, a page with three rules for the report.
 --- Drawn as vectors rather than shipped as images so a colour change costs nothing.
@@ -161,16 +163,21 @@ local function build(UI)
   label.anchorX = 1
   label:setFillColor(0.42, 0.42, 0.45)
 
-  -- "a newer journey is ready": only when the catalog advertises something we are not showing
-  if layers.pendingNewer(journey.index(), src) then
-    local latestId = catalog.latestId(journey.index())
-    local fresh = display.newRoundedRect(group, x + w * 0.5, y + 14, w - 40, 26, 6)
-    fresh:setFillColor(0.85, 0.55, 0.1, 0.95)
-    local text = display.newText{ parent = group,
-      text = "NEW JOURNEY READY · " .. tostring(latestId),
-      x = x + w * 0.5, y = y + 14, font = native.systemFontBold, fontSize = 11 }
-    text:setFillColor(1, 1, 1)
-    log("affordance for %s (bound %s)", tostring(latestId), tostring(src.id))
+  -- the shared header (sets + language): the same band the archive shows, so switching a set or a
+  -- language here re-seats the two native layers instead of forcing a trip through the archive
+  if journey.index() then
+    local transfer = journey.transfer and journey.transfer() or {}
+    header.render{
+      parent = group,
+      locked = transfer.busy == true or transfer.paused == true,
+      onChange = function(kind, value)
+        log("header %s -> %s; rebinding in place", tostring(kind), tostring(value))
+        require("custom.journey.layers").rebind(require("env").book, currentPage, state_UI)
+        timer.performWithDelay(50, function()
+          M:didShow({ page = currentPage })
+        end)
+      end,
+    }
   end
 
   log("built page=%s source=%s", tostring(UI.page), tostring(src.kind))
@@ -195,6 +202,7 @@ function M:didShow(UI)
   end
   state_visible = true
   currentPage = UI.page
+  state_UI = UI
   -- `didShow` runs before the scene group is usable for natives and the chips; one frame is enough
   timer.performWithDelay(50, function()
     local ok, err = pcall(build, UI)
@@ -204,6 +212,7 @@ end
 
 function M:didHide()
   state_visible = false
+  header.reset()
   require("custom.journey.viewer").close()   -- UI ref §4.0: no surface outlives its page
   if group then group:removeSelf() group = nil end
 end

@@ -73,7 +73,8 @@ function M.slotRects()
     local sh = math.min(math.floor(total * 0.42 * 9 / 16), h - 2 * margin - 60)
     local vw = math.floor(sh * 16 / 9)
     local sw = total - vw
-    local top = math.max(margin + 34, (h - sh) * 0.5)
+    -- the shared header (set bar + title) owns the top ~60 pt of the plate
+    local top = math.max(margin + 34 + 26, (h - sh) * 0.5 + 26)
     return {
       layout = "side",
       video = { x = margin, y = top, w = vw, h = sh, cx = margin + vw * 0.5, cy = top + sh * 0.5,
@@ -169,6 +170,87 @@ function M.slotLayout(book, page)
   wprops.y = (web.cy - web.h * 0.5 - oy) / 0.25
 end
 
+-- ------------------------------------------------------------------ re-binding in place
+
+-- The authored defaults, captured BEFORE `bind()` mutates `properties` — the only way back to the
+-- embedded baseline without rebuilding the page (a same-page rebuild dies, KNOWN-ISSUES §23).
+local originals = {}
+
+local function layerModule(book, page, name)
+  local ok, mod = pcall(require, "App." .. book .. ".components." .. page .. ".layers." .. name)
+  if ok and type(mod) == "table" and type(mod.properties) == "table" then return mod end
+  return nil
+end
+
+local function capture(book, page)
+  for _, name in ipairs({ "web_placeholder_web", "video_placeholder_video" }) do
+    local mod = layerModule(book, page, name)
+    local key = book .. "/" .. page .. "/" .. name
+    if mod and not originals[key] then
+      local props = mod.properties
+      originals[key] = { url = props.url, baseDir = props.baseDir, dirPrefix = props.dirPrefix,
+                         isLocal = props.isLocal }
+    end
+  end
+end
+
+--- Point the live native views at another journey WITHOUT rebuilding the page (the header's set and
+--- language switches, issue #5/#6). The page keeps owning create/destroy; this is a `request`/`load`
+--- on the objects the layers already made, plus the same `properties` write `bind()` does.
+--- @return the new layer source, so the caller can repaint its chrome
+function M.rebind(book, page, UI)
+  local journey = require("custom.journey")
+  capture(book, page)
+  local web = layerModule(book, page, "web_placeholder_web")
+  local video = layerModule(book, page, "video_placeholder_video")
+  local src = M.source(journey.index())
+  if not (web and video and UI and UI.props) then
+    journey.log("rebind: no layer classes for %s/%s", tostring(book), tostring(page))
+    return src
+  end
+  local function key(name) return book .. "/" .. page .. "/" .. name end
+
+  local function target(original, slot)
+    if src.kind == "downloaded" then
+      return { isLocal = true, url = slot == "web" and src.html or src.mp4,
+               baseDir = src.baseDir, dirPrefix = src.dirPrefix }
+    end
+    return { isLocal = original.isLocal, url = original.url, baseDir = original.baseDir,
+             dirPrefix = original.dirPrefix }
+  end
+
+  local webTarget = target(originals[key("web_placeholder_web")], "web")
+  local videoTarget = target(originals[key("video_placeholder_video")], "video")
+  for field, value in pairs(webTarget) do web.properties[field] = value end
+  for field, value in pairs(videoTarget) do video.properties[field] = value end
+
+  if web.obj then
+    local ok, err = pcall(function()
+      if src.kind == "downloaded" then
+        web.obj:request(src.html, src.baseDir)
+      else
+        web.obj:request((UI.props.wwwDir or "") .. webTarget.url, UI.props.systemDir)
+      end
+    end)
+    if not ok then journey.log("rebind web failed: %s", tostring(err)) end
+  end
+  if video.obj then
+    local ok, err = pcall(function()
+      if src.kind == "downloaded" then
+        video.obj:load(src.mp4, src.baseDir)
+      else
+        video.obj:load((UI.props.assetDir or "") .. videoTarget.url, UI.props.systemDir)
+      end
+      video.obj:play()
+    end)
+    if not ok then journey.log("rebind video failed: %s", tostring(err)) end
+  end
+
+  journey.log("rebind page=%s source=%s id=%s", tostring(page), tostring(src.kind),
+    tostring(src.id or "-"))
+  return src
+end
+
 --- Bind the latest page's `web` and `video` layers to `src`. Called from the page prelude, so it
 --- runs before the scene instantiates the classes.
 --- The rects the chrome should draw against: authored for a landscape page, derived otherwise.
@@ -181,6 +263,7 @@ end
 
 function M.bind(book, page)
   local journey = require("custom.journey")
+  capture(book, page)
   -- size and place the slots before the scene builds them (a native view cannot be resized later)
   local okLayout, layoutErr = pcall(function() M.slotLayout(book, page) end)
   if not okLayout then journey.log("latest slot layout failed: %s", tostring(layoutErr)) end
