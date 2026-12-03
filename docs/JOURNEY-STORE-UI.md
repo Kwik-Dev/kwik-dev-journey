@@ -211,8 +211,10 @@ The archive is four bands, top to bottom, all derived from `ui.plate()` (issue #
 
 * **Set bar**, `y = plate.y + 14`, `22` tall. One chip per visible set, `36` wide, `6` apart, labelled
   with the authored abbreviation (`CS`, `TW`, `FX`); the selected one is filled dark, the rest light
-  grey. The bar scrolls horizontally (drag, clamped) when the sets do not fit, and a **gear chip**
-  `30 × 22` owns the right end. Both are **locked while a transfer runs**.
+  grey. The bar scrolls horizontally (drag, clamped) when the sets do not fit. Its right end is the
+  **globe chip** (`🌐 EN`, `46 × 22`, only when the catalog has more than one language) then the
+  **gear chip** (`30 × 22`). The set chips, the globe and the gear are all **locked while a
+  transfer runs**; the language menu hangs *below* the globe, over the grid, not over the strip.
 * **Selected set's title**, `y = plate.y + 38`, 13 pt bold, left-aligned at `plate.x + 4`; `NEW`
   (10 pt, orange) is right-aligned on the same line exactly when that set's `latest` is not `complete`
   on disk. The pager (`‹ 1/2 ›`) shares this line when `rows > 4`.
@@ -237,9 +239,10 @@ opens the sheet and the numbers are what is verified.
 ### 4.2b language
 
 * `catalog.json` carries a derived `langs[]`, so the dropdown exists before anything is downloaded.
-* The archive's strip has a **globe chip at the left end** (`🌐 EN` / `🌐 JA`); tapping it opens the
-  endonyms (`English`, `日本語`) above the strip. The footer text stays centred, so the chip sits where
-  nothing else is. The chip and the dropdown are locked while a transfer runs (issue #5).
+* The **globe chip is in the header's set bar** (right end, `🌐 EN` / `🌐 JA`), not in the strip: the
+  language is a header control like the set selector. Tapping it opens the endonyms (`English`,
+  `日本語`) *below* the bar. The chip and the dropdown are locked while a transfer runs (issue #5).
+  The strip keeps only the footer line (centred) and the `LATEST` chip (right).
 * Switching is per device (`index.json → ui.lang`), persisted on change, and **recomputes the row set** —
   the store caches rows, so a repaint alone would show the previous language's rows.
 * Rows are filtered by `entry.language`; `latest` is per language, and the latest page's source line

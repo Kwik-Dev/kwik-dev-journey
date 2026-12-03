@@ -298,7 +298,11 @@ local function renderBar(locked)
     offset = offset + 42
   end
   local contentWidth = offset + 4
-  local viewWidth = w - 44                             -- the gear owns the right end
+  -- the header's right end is the globe (when there is more than one language) then the gear
+  local langs = catalogMod.langs(index)
+  local activeLang = catalogMod.lang(index)
+  local reserve = (#langs > 1) and 92 or 44
+  local viewWidth = w - reserve
   state.barMax = math.max(0, contentWidth - viewWidth)
   container.x = x + 2
 
@@ -320,6 +324,16 @@ local function renderBar(locked)
       end
       return true
     end)
+  end
+
+  if #langs > 1 then
+    local globe = ui.chip{ x = x + w - 62, y = y + BAR_Y, width = 46, height = BAR_H,
+      label = "🌐 " .. activeLang:upper(), fill = { 0.30, 0.33, 0.38, 0.92 },
+      onTap = function()
+        if locked then return log("language locked while downloading") end
+        languageMenu(x + w - 62, y + BAR_Y + BAR_H + 8, langs, activeLang)
+      end }
+    state.group:insert(globe)
   end
 
   local gear = ui.chip{ x = x + w - 18, y = y + BAR_Y, width = 30, height = BAR_H, label = "⚙",
@@ -532,20 +546,24 @@ local function renderFooter()
   label:setFillColor(0.45, 0.45, 0.48)
 end
 
-local function languageMenu(x, y, langs, active)
+--- The language dropdown hangs BELOW the header's globe chip, not above the strip: the language
+--- belongs to the header (issue #5/#6), and a menu over the grid rows covers the thing it filters.
+local function languageMenu(anchorX, topY, langs, active)
   if state.langMenu then
     state.langMenu:removeSelf()
     state.langMenu = nil
     return
   end
+  local x, y, w, h = ui.plate()
+  local boxW = 140
+  local boxX = math.max(x + boxW * 0.5, math.min(x + w - boxW * 0.5, anchorX))
   local menu = display.newGroup()
   state.group:insert(menu)
   local boxH = 28 * #langs + 8
-  local box = display.newRoundedRect(menu, x + 34, ui.stripCentreY() - 12 - boxH * 0.5,
-    140, boxH, 8)
+  local box = display.newRoundedRect(menu, boxX, topY + boxH * 0.5, boxW, boxH, 8)
   box:setFillColor(0.12, 0.13, 0.15, 0.96)
   for index, lang in ipairs(langs) do
-    local row = ui.chip{ x = x + 34, y = ui.stripCentreY() - 20 - (#langs - index) * 28,
+    local row = ui.chip{ x = boxX, y = topY + 4 + (index - 1) * 28 + 12,
       width = 132, height = 24,
       label = (lang == active) and ("● " .. (LANG_NAMES[lang] or lang)) or (LANG_NAMES[lang] or lang),
       onTap = function()
@@ -578,26 +596,13 @@ function M.refresh()
   renderRows()
   renderFooter()
 
-  -- language: a globe chip at the left of the strip, dropdown of what the catalog actually has
-  local index = journey().index()
-  local langs = catalogMod.langs(index)
-  if #langs > 1 then
-    local active = catalogMod.lang(index)
-    local picker = ui.chip{ x = x + 34, y = ui.stripCentreY(), width = 62, height = 22,
-      label = "🌐 " .. active:upper(), fill = { 0.30, 0.33, 0.38, 0.92 },
-      onTap = function()
-        if locked then return log("language locked while downloading") end
-        languageMenu(x, y, langs, active)
-      end }
-    state.group:insert(picker)
-  end
-
   local latest = ui.chip{ x = x + w - 46, y = ui.stripCentreY(), width = 92,
     label = "LATEST", fill = { 0.12, 0.12, 0.14, 0.92 },
     onTap = function() gotoPage("latest", "slideRight") end }
   state.group:insert(latest)
-  log("repaint rows=%d page=%d set=%s locked=%s", #(state.rows or {}), state.page,
-    tostring(catalogMod.activeSet(index)), tostring(locked))
+  log("repaint rows=%d page=%d set=%s lang=%s locked=%s", #(state.rows or {}), state.page,
+    tostring(catalogMod.activeSet(journey().index())),
+    tostring(catalogMod.lang(journey().index())), tostring(locked))
 end
 
 -- ------------------------------------------------------------------ lifecycle
