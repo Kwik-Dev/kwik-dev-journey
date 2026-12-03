@@ -17,6 +17,7 @@ env.restore = false
 -- env.journeyAutoArchive = "viewerback"
 -- env.journeyAutoDeleteId = "2026-02-01"
 -- env.journeyAutoViewerToggle = false
+-- env.journeyCapture = "archive.png"   -- save the page itself (no Simulator skin); native views are not captured
 env.mode = "production"      -- device-skin runs: no editor chrome (see KNOWN-ISSUES §20c)
 env.target = "dev"           -- …while keeping the local backend
 -- env.mode = "debug" -- need kawik5-plugin src from kwiksher's repo

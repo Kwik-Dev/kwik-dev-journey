@@ -628,3 +628,25 @@ because the *first* paint was right.
   turned the latest page's web/video back on *after* the page had hidden them, so a white slab leaked
   onto the archive. The callback now only ever shows them while the page is the visible one
   (`state_visible`).
+
+## 26. The store's background is the exported page's 480×320 rect — `fixed`
+
+**Symptom.** In landscape the archive (and the latest page's margins) sat on **black**: the page's
+`bg` layer is authored as a `1920/4 × 1280/4` (480×320) rect, which covers a portrait plate and
+nothing else. On the archive the rows extended past it onto black.
+
+**Fix.** `fitPageBackground(UI)` in both components resizes and recolours `UI.sceneGroup.bg` to
+`ui.viewport()` (the actual content area, cream `#F9F6F1`) on every build and orientation. The page
+file stays exporter output.
+
+Two more traps found with it:
+
+* **`ui.viewport()` returns `w, h, x, y`, not `x, y, w, h`.** Destructuring it as a rect made a
+  812-wide fill land at `x=375` with size `0×0` — an invisible backdrop, which is exactly what the
+  viewer's white band between `VIDEO` and `CLOSE` was.
+* **A full-bleed fill drawn by a later component covers the page's chips.** The FULL chips are placed
+  by `pageLayout` before the store's component builds, so a paper rect in that component's group sits
+  *above* them. Insert it at the back of the stage (`stage:insert(1, paper)`) — or, better, paint the
+  page's own `bg` (above).
+* The exported `bg` layer also bakes a **debug label with the page name** at y≈0. Portrait hides it
+  under the notch; landscape does not. `fitPageBackground` hides any text child equal to `UI.page`.

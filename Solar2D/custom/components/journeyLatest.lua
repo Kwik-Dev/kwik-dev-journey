@@ -34,6 +34,25 @@ local nav_done = false
 local currentPage = "latest"   -- the page the chrome is drawn for: `latest` or `latest_landscape`
 local state_UI = nil           -- kept for layers.rebind: the header can reseat the native views
 
+local function fitPageBackground(UI)
+  local bg = UI and UI.sceneGroup and UI.sceneGroup.bg
+  if not bg then return end
+  local w, h, x, y = ui.viewport()
+  bg.width, bg.height = w, h
+  bg.x, bg.y = x + w * 0.5, y + h * 0.5
+  bg:setFillColor(0.976, 0.965, 0.945, 1)
+  -- the exported page bakes a debug label with the page's name at the top; in landscape it is not
+  -- under the notch, so hide it (the page file itself is exporter output, never edited)
+  local scene = UI.sceneGroup
+  for index = 1, (scene.numChildren or 0) do
+    local child = scene[index]
+    if child and child.text and tostring(child.text) == tostring(UI.page)
+      and math.abs(child.y or 0) < 40 then
+      child.isVisible = false
+    end
+  end
+end
+
 --- A popover goes over the page, but a native view draws above every Corona object: hide both
 --- surfaces while one is up, and only ever show them while this page is the visible one (a
 --- `didHide` must leave them hidden, or they leak onto the archive).
@@ -146,6 +165,7 @@ local function build(UI)
   local journey = require("custom.journey")
   local layers = require("custom.journey.layers")
   local x, y, w, h = ui.plate()
+  pcall(fitPageBackground, UI)
 
   if group then group:removeSelf() end
   group = display.newGroup()

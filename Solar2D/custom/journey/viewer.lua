@@ -86,8 +86,16 @@ end
 --- its own chip row, and one strip with two rows in it is a bug (UI ref §4.0). The viewer's chips are
 --- inserted after it, so they stay visible.
 local function ensureBackdrop()
-  if state.backdrop then return state.backdrop end
-  local x, y, w, h = ui.content()
+  -- the ACTUAL content area: a safe-only backdrop leaves the notch-side margins to the page, which
+  -- is what showed a strip of paper between the viewer's chips in landscape
+  local w, h, x, y = ui.viewport()
+  -- rotation changes the content area: a backdrop kept at the old size leaves a strip of the page
+  -- (and of its white cards) visible in landscape
+  if state.backdrop then
+    if state.backdrop.width == w and state.backdrop.height == h then return state.backdrop end
+    pcall(function() state.backdrop:removeSelf() end)
+    state.backdrop = nil
+  end
   local rect = display.newRect(x + w * 0.5, y + h * 0.5, w, h)
   rect:setFillColor(ui.BACKDROP[1], ui.BACKDROP[2], ui.BACKDROP[3], 1)
   stage():insert(rect)
@@ -102,6 +110,7 @@ local function buildChips()
   local W = 88
   local group = display.newGroup()
   stage():insert(group)
+
 
   local function chip(cx, label, active, onTap)
     local c = ui.chip{ x = cx, y = sy, width = W, label = label,
@@ -187,16 +196,13 @@ function M.currentId()
 end
 
 --- Rotation: destroy + recreate, debounced, never a resize (there is no resize).
---- Is the viewer owning the screen? The page's own strip row must stay out of the way (UI ref §4.0).
-function M.isOpen()
-  return state.id ~= nil
-end
-
 function M.onOrientation()
   if not state.id or state.debounce then return end
   state.debounce = timer.performWithDelay(150, function()
     state.debounce = nil
-    destroySurfaces()          -- the rect must change; park would keep the old size
+    -- everything, in reverse order: the rect must change (park keeps the old size), and a surface
+    -- left alive across the rotation is drawn where the old coordinate space was
+    destroyAll()
     rebuild()
   end)
 end

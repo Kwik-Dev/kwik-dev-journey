@@ -30,3 +30,6 @@ UXP/*.ccx
 
 # imported journey sessions: real 33 MB recordings, built by Scripts/journey_import_sessions.py
 fixtures/sessions/
+
+# the user guide rendered to HTML (generated; the .md is the source)
+docs/USER-GUIDE.html

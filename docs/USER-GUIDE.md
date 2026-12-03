@@ -16,7 +16,8 @@ and no sign-in: the purchase is the platform store's (Apple in-app purchase, or 
 that use Polar).
 
 > These screenshots are from the iPhone X-class skin (`1125×2436`, notched). The layout is derived from
-> the device's safe area, so the same components appear on any skin — only the margins change.
+> the device's safe area, so the same components appear on any skin — only the margins change. The
+> black around each screenshot is the Simulator's phone frame.
 
 ---
 
@@ -217,7 +218,7 @@ the strip becomes three chips.
 Switching `STORY` ↔ `VIDEO` is instant: the surfaces are parked off-window rather than destroyed, so
 the report keeps its scroll position and the movie keeps its playback position. Rotation inside the
 viewer re-creates the surface at the new size (a native view cannot be resized) and keeps the three
-chips in the strip.
+chips in the strip; the black at the sides is the device's landscape safe-area inset.
 
 ![the viewer in landscape](img/guide/guide-viewer-landscape.png)
 

@@ -417,6 +417,20 @@ underneath it. The queue row (§6) is the way out.</p>
 <p>In landscape the header collapses to a single row — chips, title, globe, gear — because a second row
 would sit on the page's headline.</p>
 <p><img src="img/guide/guide-latest-landscape.png" alt="the header in landscape"></p>
+<h3 id="landscape-in-one-place">Landscape, in one place</h3>
+<p>Rotation is a real layout change on every store screen, not a stretched portrait view. What moves:</p>
+<ul>
+<li><strong>Header</strong> — the set title joins the bar row (chips on the left, title next to them, globe and gear on
+the right). <code>NEW</code> sits immediately after the title.</li>
+<li><strong>Latest</strong> — the movie and the report become two columns, the movie keeping 16:9, with both captions
+on one line above their slot and both <code>FULL</code> chips under their own slot. It is a page transition
+(<code>latest</code> ↔ <code>latest_landscape</code>) because a native view cannot be re-laid-out in place.</li>
+<li><strong>Archive</strong> — the plate widens; the row grid, the pager and the footer stay the same components, just
+wider. Nothing is cropped or scrolled sideways.</li>
+<li><strong>Viewer</strong> — the surface is re-created at the new size (a native view has no resize), inside the
+device's <strong>safe area</strong>: on a notched phone in landscape the black bands at the left and right are the
+notch insets, and the report simply scrolls in the narrower surface.</li>
+</ul>
 <hr>
 <h2 id="2-the-latest-page">2. The latest page</h2>
 <p><img src="img/guide/guide-latest.png" alt="the latest page"></p>
@@ -525,6 +539,9 @@ set that <strong>is</strong> complete (the archive still marks the newest one as
 </table>
 <p><strong>Empty sets</strong> keep the header and print <code>Nothing published in this set yet.</code> — an empty series is
 still a real series, not a hidden one.</p>
+<p>In landscape the same rows span the wider plate: thumbnail, title and badge keep their relative
+positions, so the list reads identically in both orientations.</p>
+<p><img src="img/guide/guide-archive-landscape.png" alt="the archive in landscape"></p>
 <hr>
 <h2 id="4-what-each-badge-means">4. What each badge means</h2>
 <table>
@@ -705,7 +722,9 @@ the strip becomes three chips.</p>
 </table>
 <p>Switching <code>STORY</code> ↔ <code>VIDEO</code> is instant: the surfaces are parked off-window rather than destroyed, so
 the report keeps its scroll position and the movie keeps its playback position. Rotation inside the
-viewer re-creates the surface at the new size (a native view cannot be resized).</p>
+viewer re-creates the surface at the new size (a native view cannot be resized) and keeps the three
+chips in the strip.</p>
+<p><img src="img/guide/guide-viewer-landscape.png" alt="the viewer in landscape"></p>
 <hr>
 <h2 id="10-offline-storage-and-what-is-where">10. Offline, storage, and what is where</h2>
 <ul>

@@ -38,9 +38,51 @@ end
 local function journey() return require("custom.journey") end
 local function indexJson() return require("custom.journey.index_json") end
 
+local function captureSelf()
+  local name = rawget(require("env"), "journeyCapture")
+  if not name then return end
+  timer.performWithDelay(900, function()
+    local shot = display.captureScreen(false)
+    display.save(shot, { filename = name, baseDir = system.DocumentsDirectory,
+      captureOffscreenArea = true })
+    log("auto: capture %s", tostring(name))
+    shot:removeSelf()
+  end)
+end
+
+local function fitPageBackground(UI)
+  -- the exported page's `bg` layer is a portrait-sized 480x320 rect, so in landscape the plate
+  -- floated on black (and in portrait it was a white panel). Resize and recolour it: the store's
+  -- paper, edge to edge, in both orientations.
+  local bg = UI and UI.sceneGroup and UI.sceneGroup.bg
+  if not bg then return end
+  local w, h, x, y = ui.viewport()
+  bg.width, bg.height = w, h
+  bg.x, bg.y = x + w * 0.5, y + h * 0.5
+  bg:setFillColor(0.976, 0.965, 0.945, 1)
+  -- the exported page bakes a debug label with the page's name at the top; in landscape it is not
+  -- under the notch, so hide it (the page file itself is exporter output, never edited)
+  local scene = UI.sceneGroup
+  for index = 1, (scene.numChildren or 0) do
+    local child = scene[index]
+    if child and child.text and tostring(child.text) == tostring(UI.page)
+      and math.abs(child.y or 0) < 40 then
+      child.isVisible = false
+    end
+  end
+end
+
 local function onOrientation()
-  log("orientation — repaint")
+  log("orientation — repaint safe=%sx%s at %s,%s actual=%sx%s at %s,%s content=%s,%s,%s,%s",
+    tostring(display.safeActualContentWidth), tostring(display.safeActualContentHeight),
+    tostring(display.safeScreenOriginX), tostring(display.safeScreenOriginY),
+    tostring(display.actualContentWidth), tostring(display.actualContentHeight),
+    tostring(display.screenOriginX), tostring(display.screenOriginY),
+    tostring(select(1, ui.content())), tostring(select(2, ui.content())),
+    tostring(select(3, ui.content())), tostring(select(4, ui.content())))
   if state.group then timer.performWithDelay(150, function() M.refresh() end) end
+  pcall(fitPageBackground, state.UI)
+  captureSelf()
 end
 
 local function gotoPage(name, effect)
@@ -415,6 +457,7 @@ end
 local function build(UI)
   state.UI = UI
   state.page = 1
+  pcall(fitPageBackground, UI)
   if state.group then state.group:removeSelf() end
   state.group = display.newGroup()
 
@@ -464,6 +507,8 @@ local function build(UI)
     end)
   end
 
+  -- scripted evidence: save the page without the Simulator skin (`display.captureScreen` cannot see
+  -- native views, so this is for screens that have none — the archive qualifies)
   local step = rawget(env, "journeyAutoArchive")
   if step == "purchase" then
     timer.performWithDelay(1500, function()
@@ -611,6 +656,8 @@ end
 --- whole of the relayout (T-5.1).
 function M:onOrientation()
   if state.group then timer.performWithDelay(150, function() M.refresh() end) end
+  pcall(fitPageBackground, state.UI)
+  captureSelf()
 end
 
 function M:destroy() M:didHide() end
