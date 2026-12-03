@@ -5,13 +5,19 @@
 
 Five full-bleed 1024x1024 PNGs. No text in the artwork (an app icon must not carry a word), one
 centred mark each, drawn at 2x and resampled so the edges are clean. A Solar2D book takes its icon
-from `Icon-osx.icns` / `Icon-win32.ico`; the chosen candidate is converted with `iconutil`/`sips`
-(or `magick`) — this script deliberately writes candidates only.
+from `Icon-osx.icns` / `Icon-win32.ico`; `--install N` writes the chosen candidate there, into the
+iOS asset catalogue and the Android mipmaps (adaptive background + a foreground cut from the mark).
 """
 
 from __future__ import annotations
 
+import sys
+
+import argparse
 import math
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -187,21 +193,17 @@ def candidate_2(size: int) -> Image.Image:
     return base
 
 
-def candidate_3(size: int) -> Image.Image:
-    """Two surfaces: the report (a page) and the recording (a play disc)."""
-    base = gradient(size, [(0.0, (246, 174, 74, 255)), (1.0, (222, 92, 48, 255))])
-    base.alpha_composite(glow(size, (size * 0.32, size * 0.2), size * 0.7,
-                              (255, 235, 190, 120)))
+def two_surfaces_mark(size: int) -> Image.Image:
+    """The mark of candidate 3 alone, on transparent: a report page and a blue play disc."""
     unit = size / 1024
     cx, cy = size // 2, size // 2
     page_w, page_h = int(430 * unit), int(560 * unit)
     page_x = cx - int(250 * unit)
+    art = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     page = rounded(size, [page_x, cy - page_h // 2, page_x + page_w, cy + page_h // 2],
                    int(46 * unit), PAPER)[0]
-    base.alpha_composite(shadow(size, page.split()[3], (int(18 * unit), int(26 * unit)),
-                                float(30 * unit), 80))
-    base.alpha_composite(page)
-    ink = ImageDraw.Draw(base)
+    art.alpha_composite(page)
+    ink = ImageDraw.Draw(art)
     for i, width in enumerate((250, 190, 220)):
         y = cy - int(150 * unit) + i * int(62 * unit)
         ink.rounded_rectangle([page_x + int(68 * unit), y,
@@ -210,15 +212,29 @@ def candidate_3(size: int) -> Image.Image:
     disc_r = int(250 * unit)
     disc_c = (cx + int(200 * unit), cy + int(60 * unit))
     disc = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(disc).ellipse([disc_c[0] - disc_r, disc_c[1] - disc_r,
-                                  disc_c[0] + disc_r, disc_c[1] + disc_r], fill=INK)
-    base.alpha_composite(shadow(size, disc.split()[3], (int(16 * unit), int(24 * unit)),
-                                float(30 * unit), 90))
-    base.alpha_composite(disc)
+    circle = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(circle).ellipse([disc_c[0] - disc_r, disc_c[1] - disc_r,
+                                    disc_c[0] + disc_r, disc_c[1] + disc_r], fill=255)
+    blue = gradient(size, [(0.0, BLUE), (1.0, BLUE_DEEP)])
+    disc.paste(blue, (0, 0), circle)
+    art.alpha_composite(disc)
     tri = int(92 * unit)
     ink.polygon([(disc_c[0] - tri // 2, disc_c[1] - tri),
                  (disc_c[0] - tri // 2, disc_c[1] + tri),
                  (disc_c[0] + tri, disc_c[1])], fill=PAPER)
+    return art
+
+
+def candidate_3(size: int) -> Image.Image:
+    """Two surfaces: the report (a page) and the recording (a blue play disc)."""
+    base = gradient(size, [(0.0, (246, 174, 74, 255)), (1.0, (222, 92, 48, 255))])
+    base.alpha_composite(glow(size, (size * 0.32, size * 0.2), size * 0.7,
+                              (255, 235, 190, 120)))
+    unit = size / 1024
+    mark = two_surfaces_mark(size)
+    base.alpha_composite(shadow(size, mark.split()[3], (int(16 * unit), int(24 * unit)),
+                                float(30 * unit), 90))
+    base.alpha_composite(mark)
     return base
 
 
@@ -333,7 +349,114 @@ def contact_sheet(icons: list[Image.Image], labels: list[str]) -> Image.Image:
     return sheet
 
 
-def main() -> int:
+# --------------------------------------------------------------------------- install
+
+ROOT = Path(__file__).resolve().parents[1]
+SOLAR2D = ROOT / "Solar2D"
+ICONSET = SOLAR2D / "Images.xcassets" / "AppIcon.appiconset"
+ANDROID_RES = SOLAR2D / "AndroidResources" / "res"
+ANDROID_BACKGROUND = "#EE8B3E"      # the orange the chosen icon bleeds into
+ANDROID_FOREGROUND = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
+ANDROID_LEGACY = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+ICNS_SIZES = [("icon_16x16.png", 16), ("icon_16x16@2x.png", 32), ("icon_32x32.png", 32),
+              ("icon_32x32@2x.png", 64), ("icon_128x128.png", 128), ("icon_128x128@2x.png", 256),
+              ("icon_256x256.png", 256), ("icon_256x256@2x.png", 512),
+              ("icon_512x512.png", 512), ("icon_512x512@2x.png", 1024)]
+
+
+def flat(icon: Image.Image, size: int) -> Image.Image:
+    """iOS/Windows icons carry no alpha channel; resample before dropping it."""
+    return icon.resize((size, size), Image.LANCZOS).convert("RGB")
+
+
+def adaptive_foreground(mark: Image.Image, canvas: int, scale: float = 0.60) -> Image.Image:
+    """The mark alone on transparent, inside Android's 66% safe zone."""
+    box = mark.getbbox()
+    trimmed = mark.crop(box)
+    target = int(canvas * scale)
+    ratio = min(target / trimmed.width, target / trimmed.height)
+    resized = trimmed.resize((max(1, int(trimmed.width * ratio)),
+                              max(1, int(trimmed.height * ratio))), Image.LANCZOS)
+    out = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    out.alpha_composite(resized, ((canvas - resized.width) // 2, (canvas - resized.height) // 2))
+    return out
+
+
+def install(number: int, dry_run: bool) -> int:
+    label, builder = CANDIDATES[number - 1]
+    icon = builder(SIZE * SS).resize((SIZE, SIZE), Image.LANCZOS)
+    print(f"installing candidate {number} ({label})")
+    if dry_run:
+        return 0
+
+    # macOS .icns
+    with tempfile.TemporaryDirectory() as tmp:
+        iconset = Path(tmp) / "Journey.iconset"
+        iconset.mkdir()
+        for name, size in ICNS_SIZES:
+            flat(icon, size).save(iconset / name)
+        proc = subprocess.run(["iconutil", "-c", "icns", str(iconset),
+                               "-o", str(SOLAR2D / "Icon-osx.icns")], capture_output=True, text=True)
+        if proc.returncode != 0:
+            print(f"iconutil failed: {proc.stderr}", file=sys.stderr)
+            return 1
+
+    # Windows .ico
+    magick = shutil.which("magick") or shutil.which("convert")
+    if not magick:
+        print("install: ImageMagick is needed for the .ico", file=sys.stderr)
+        return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        flat(icon, 1024).save(Path(tmp) / "icon.png")
+        proc = subprocess.run([magick, str(Path(tmp) / "icon.png"), "-alpha", "off",
+                               "-define", "icon:auto-resize=256,128,64,48,32,16",
+                               str(SOLAR2D / "Icon-win32.ico")],
+                              capture_output=True, text=True)
+        if proc.returncode != 0:
+            print(f"magick failed: {proc.stderr}", file=sys.stderr)
+            return 1
+
+    # iOS asset catalogue: every existing Icon-<px>.png is re-rendered at its own size
+    if ICONSET.is_dir():
+        for path in sorted(ICONSET.glob("Icon-*.png")):
+            try:
+                size = int(path.stem.split("-")[1])
+            except (IndexError, ValueError):
+                continue
+            flat(icon, size).save(path)
+
+    # Android: legacy launcher + an adaptive foreground cut from the mark
+    mark = two_surfaces_mark(SIZE * SS).resize((SIZE, SIZE), Image.LANCZOS)
+    for density, size in ANDROID_LEGACY.items():
+        target = ANDROID_RES / f"mipmap-{density}" / "ic_launcher.png"
+        if target.parent.is_dir():
+            flat(icon, size).save(target)
+    for density, size in ANDROID_FOREGROUND.items():
+        target = ANDROID_RES / f"mipmap-{density}" / "ic_launcher_foreground.png"
+        if target.parent.is_dir():
+            adaptive_foreground(mark, size).save(target)
+    values = ANDROID_RES / "values" / "values.xml"
+    if values.is_file():
+        body = values.read_text()
+        import re
+        body = re.sub(r'(<color name="ic_launcher_background">)[^<]*(</color>)',
+                      r'\g<1>' + ANDROID_BACKGROUND + r'\g<2>', body)
+        values.write_text(body)
+
+    print("  Solar2D/Icon-osx.icns")
+    print("  Solar2D/Icon-win32.ico")
+    print(f"  {ICONSET.relative_to(ROOT)} (Icon-*.png)")
+    print(f"  {ANDROID_RES.relative_to(ROOT)}/mipmap-*/ic_launcher{{,_foreground}}.png")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--install", type=int, choices=range(1, len(CANDIDATES) + 1),
+                        metavar="N", help="write candidate N into the Solar2D book (icns/ico/iOS/Android)")
+    parser.add_argument("--dry-run", action="store_true", help="with --install: say it, write nothing")
+    options = parser.parse_args(argv)
+
     OUT.mkdir(parents=True, exist_ok=True)
     icons = []
     for index, (label, builder) in enumerate(CANDIDATES, start=1):
@@ -347,6 +470,8 @@ def main() -> int:
     sheet_path = OUT / "icon-candidates.png"
     sheet.save(sheet_path)
     print(f"{sheet_path.relative_to(OUT.parents[1])}  (contact sheet, {sheet.width}x{sheet.height})")
+    if options.install:
+        return install(options.install, options.dry_run)
     return 0
 
 
