@@ -279,22 +279,31 @@ function M.render(opts)
     end }
   group:insert(gear)
 
-  -- the selected set's title, with NEW when its latest is not complete on disk
+  -- the selected set's title, with NEW when its latest is not complete on disk. Landscape is too
+  -- short for a second header line (it collided with the latest page's headline), so there the title
+  -- shares the bar row, after the chips.
   local set = catalog.set(index, active)
+  local isNew = set and catalog.setHasNew(index, set.id) or false
   if opts.showTitle ~= false and set then
+    local landscape = w > h
+    local titleY = landscape and (y + M.BAR_Y) or (y + M.TITLE_Y)
+    local titleX = landscape and (x + 4 + math.min(contentWidth, viewWidth) + 12) or (x + 4)
+    local titleW = landscape and math.max(80, w - (math.min(contentWidth, viewWidth) + reserve + 24))
+      or (w - 92)
     local label = display.newText{ parent = group, text = set.title ~= "" and set.title or "Journeys",
-      x = x + 4, y = y + M.TITLE_Y, width = w - 92, font = native.systemFontBold, fontSize = 13 }
+      x = titleX, y = titleY, width = titleW, font = native.systemFontBold, fontSize = 13 }
     label.anchorX = 0
     label:setFillColor(0.1, 0.1, 0.12)
-    if catalog.setHasNew(index, set.id) then
-      local badge = display.newText{ parent = group, text = "NEW", x = x + w - 10,
-        y = y + M.TITLE_Y, font = native.systemFontBold, fontSize = 10 }
-      badge.anchorX = 1
+    if isNew then
+      local badgeX = landscape and (label.x + label.width + 6) or (x + w - 10)
+      local badge = display.newText{ parent = group, text = "NEW", x = badgeX, y = titleY,
+        font = native.systemFontBold, fontSize = 10 }
+      badge.anchorX = landscape and 0 or 1
       badge:setFillColor(0.85, 0.4, 0.1)
     end
   end
   log("bar sets=%d active=%s lang=%s new=%s locked=%s", #sets, tostring(active), activeLang,
-    tostring(set and catalog.setHasNew(index, set.id) or false), tostring(locked))
+    tostring(isNew), tostring(locked))
 
   -- scripted evidence runs: a set switch without a tap (the Simulator delivers none, §19)
   local autoSet = rawget(require("env"), "journeyAutoSet")
@@ -314,6 +323,8 @@ function M.render(opts)
     languageMenu(group, x + w - 62, y + M.BAR_Y + M.BAR_H + 8, langs, activeLang, opts)
   end
   if state.sheetOpen then settingsSheet(group, opts) end
+  -- keep the page in sync: a repaint must not leave a previous "modal open" hiding the surfaces
+  notifyModal(opts)
 end
 
 return M

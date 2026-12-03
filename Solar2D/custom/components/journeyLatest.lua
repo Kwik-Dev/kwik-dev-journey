@@ -34,6 +34,23 @@ local nav_done = false
 local currentPage = "latest"   -- the page the chrome is drawn for: `latest` or `latest_landscape`
 local state_UI = nil           -- kept for layers.rebind: the header can reseat the native views
 
+--- A popover goes over the page, but a native view draws above every Corona object: hide both
+--- surfaces while one is up, and only ever show them while this page is the visible one (a
+--- `didHide` must leave them hidden, or they leak onto the archive).
+local function setNativeVisible(visible)
+  local okEnv, env = pcall(require, "env")
+  if not okEnv then return end
+  for _, name in ipairs({ "web_placeholder_web", "video_placeholder_video" }) do
+    local ok, mod = pcall(require, "App." .. env.book .. ".components." .. currentPage .. ".layers."
+      .. name)
+    if ok and type(mod) == "table" and mod.obj then
+      local applied, err = pcall(function() mod.obj.isVisible = visible end)
+      if not applied then log("native %s visible=%s failed: %s", name, tostring(visible),
+        tostring(err)) end
+    end
+  end
+end
+
 --- One glyph per surface kind: a play triangle for the movie, a page with three rules for the report.
 --- Drawn as vectors rather than shipped as images so a colour change costs nothing.
 local function glyph(parent, kind, x, y, size, tint)
@@ -163,21 +180,6 @@ local function build(UI)
   label.anchorX = 1
   label:setFillColor(0.42, 0.42, 0.45)
 
-  -- a native view draws above every Corona object, so a popover over the page is invisible unless
-  -- the two page surfaces are hidden while it is up (issue #5's settings sheet, the language menu)
-  local function setNativeVisible(visible)
-    local book = require("env").book
-    for _, name in ipairs({ "web_placeholder_web", "video_placeholder_video" }) do
-      local ok, mod = pcall(require, "App." .. book .. ".components." .. currentPage .. ".layers."
-        .. name)
-      if ok and type(mod) == "table" and mod.obj then
-        local applied, err = pcall(function() mod.obj.isVisible = visible end)
-        if not applied then log("native %s visible=%s failed: %s", name, tostring(visible),
-          tostring(err)) end
-      end
-    end
-  end
-
   -- the shared header (sets + language): the same band the archive shows, so switching a set or a
   -- language here re-seats the two native layers instead of forcing a trip through the archive
   if journey.index() then
@@ -186,8 +188,9 @@ local function build(UI)
       parent = group,
       locked = transfer.busy == true or transfer.paused == true,
       onModal = function(open)
-        log("modal open=%s — native surfaces visible=%s", tostring(open), tostring(not open))
-        setNativeVisible(not open)
+        local visible = (not open) and state_visible == true
+        log("modal open=%s — native surfaces visible=%s", tostring(open), tostring(visible))
+        setNativeVisible(visible)
       end,
       onChange = function(kind, value)
         log("header %s -> %s; rebinding in place", tostring(kind), tostring(value))
@@ -245,7 +248,7 @@ end
 
 function M:didHide()
   state_visible = false
-  header.reset()
+  header.reset()   -- runs onModal(false), which now leaves the surfaces hidden
   require("custom.journey.viewer").close()   -- UI ref §4.0: no surface outlives its page
   if group then group:removeSelf() group = nil end
 end

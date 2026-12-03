@@ -62,9 +62,17 @@ function M.enqueue(self, id, callback)
 
   local index = journey.index()
   local record = index.downloads[id]
+  local refreshing = false
   if record and record.status == "complete" then
-    if callback then callback(true, "already_complete") end
-    return nil, "already_complete"
+    -- a `stale` entry is complete on disk but disagrees with the catalog: UPDATE must re-fetch it,
+    -- it is not "already complete" (that made the UPDATE badge a dead button)
+    if catalog.isStale(entry, record) then
+      if fsm.next(record.status, "stale") then fsm.apply(record, "stale", nil, log) end
+      refreshing = true
+    else
+      if callback then callback(true, "already_complete") end
+      return nil, "already_complete"
+    end
   end
 
   record = record or { id = id, date = entry.date or id, title = entry.title or id,
@@ -73,7 +81,8 @@ function M.enqueue(self, id, callback)
   record.entry = entry
   index.downloads[id] = record
 
-  if fsm.next(record.status, "queued") then
+  -- `stale` has a direct `download` edge, not `queued` (§10.8)
+  if not refreshing and fsm.next(record.status, "queued") then
     fsm.apply(record, "queued", nil, log)
   end
   index_json.save(index)
@@ -216,7 +225,10 @@ function M._fetch(self, bb, entry, record, id)
       return
     end
     bb.roleFile[role] = { bytes = info and info.bytes or (paths.size(relative) or 0) }
-    self.journey.stores():setProgress(id, 1)
+    -- no blanket `setProgress(1)` here: that made the meta (1 KB of the 34 MB) read 100%. The
+    -- committed-bytes fraction in `_commit` is the honest number this build can observe. A
+    -- `network.download` progress phase never fires here (KNOWN-ISSUES §18), so the hook above
+    -- stays for platforms that do report it.
     bt.pending(bb, bt.SUCCESS)
     self:_tick()
   end)
@@ -281,8 +293,18 @@ function M._commit(self, bb, entry, record, id)
   }
   if role == "mp4" then record.bytesDownloaded = record.files[role].bytes end
   index_json.save(self.journey.index())
-  log("commit id=%s role=%s bytes=%d verified=%s", id, role, record.files[role].bytes,
-    tostring(record.files[role].verified))
+  -- overall fraction from what is actually committed: meta+html are ~3% of a journey, the mp4 the rest
+  local total, have = 0, 0
+  for roleName, ref in pairs(entry.files or {}) do
+    if roleName ~= "thumb" then total = total + (tonumber(ref.bytes) or 0) end
+  end
+  for _, ref in pairs(record.files or {}) do have = have + (tonumber(ref.bytes) or 0) end
+  if total > 0 then
+    -- at least 1%: the first two roles are ~2 KB of a 65 MB mp4 and `0%` reads as "stuck"
+    self.journey.stores():setProgress(id, math.max(0.01, math.min(1, have / total)))
+  end
+  log("commit id=%s role=%s bytes=%d verified=%s progress=%d%%", id, role, record.files[role].bytes,
+    tostring(record.files[role].verified), math.floor(math.min(1, total > 0 and have / total or 0) * 100))
   return true
 end
 

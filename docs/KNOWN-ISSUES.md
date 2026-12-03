@@ -602,3 +602,24 @@ a bug; both cost an hour if they are rediscovered.
 * **`ui.sets.shown` is a map, not a list.** `setShown()` writes `{ id = true }` and an empty map means
   "show every set", so never ask it for `#shown` — Lua's length operator is 0 for a string-keyed
   table, which silently turned "hide one set" into "show all" until `next(shown) == nil` replaced it.
+
+## 25. Re-binding a live layer needs the prefix, and UPDATE used to be a dead button — `fixed`
+
+Three faults found while shooting the user guide, all with the same shape: the code looked right
+because the *first* paint was right.
+
+* **`layers.rebind` requested `journey.html`, not `journeys/<id>/journey.html`.** A fresh `create`
+  goes through `native_dir`, which swaps `UI.props.wwwDir` for `baseDir` and prepends `dirPrefix`. A
+  live `obj:request` / `obj:load` bypasses that swap, so the web view kept showing the *previous* page
+  and the movie stayed blank. The prefix has to be concatenated by hand: `(src.dirPrefix or "") ..
+  src.html`.
+* **`download enqueue` refused a `stale` record** as `already_complete`, so the `UPDATE` badge did
+  nothing. `stale` has a direct `download` edge, not `queued`; the queue path now applies `stale` and
+  skips the queue flag for that one case.
+* **Progress was set to 1 after every role.** The 1 KB `meta.json` of a 34 MB journey made the row read
+  `100%` for the whole transfer. This build never emits a `network.download` progress phase
+  (§18), so the honest number is committed bytes / declared bytes, floored at 1% (0% reads as stuck).
+* **A hidden native surface came back on page exit.** `header.reset()` ran `onModal(false)`, which
+  turned the latest page's web/video back on *after* the page had hidden them, so a white slab leaked
+  onto the archive. The callback now only ever shows them while the page is the visible one
+  (`state_visible`).

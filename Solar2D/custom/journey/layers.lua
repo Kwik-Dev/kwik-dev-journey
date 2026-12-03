@@ -227,7 +227,8 @@ function M.rebind(book, page, UI)
   if web.obj then
     local ok, err = pcall(function()
       if src.kind == "downloaded" then
-        web.obj:request(src.html, src.baseDir)
+        -- the live object needs the same prefix `native_dir` swaps in for a fresh create
+        web.obj:request((src.dirPrefix or "") .. src.html, src.baseDir)
       else
         web.obj:request((UI.props.wwwDir or "") .. webTarget.url, UI.props.systemDir)
       end
@@ -237,7 +238,7 @@ function M.rebind(book, page, UI)
   if video.obj then
     local ok, err = pcall(function()
       if src.kind == "downloaded" then
-        video.obj:load(src.mp4, src.baseDir)
+        video.obj:load((src.dirPrefix or "") .. src.mp4, src.baseDir)
       else
         video.obj:load((UI.props.assetDir or "") .. videoTarget.url, UI.props.systemDir)
       end
