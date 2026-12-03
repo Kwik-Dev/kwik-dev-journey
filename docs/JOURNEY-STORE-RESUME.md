@@ -1,7 +1,12 @@
 # Journey Store — resume sheet (2026-12-02)
 
 Where the implementation actually stands, what is left, and the commands that reproduce every claim.
-The spec-era entry point stays `JOURNEY-STORE-HANDOFF.md`; this file is the "second session" one.
+The spec-era entry point stays `JOURNEY-STORE-HANDOFF.md`.
+
+> **Superseded for the current state.** A later session closed issues #2, #3 and #4, added the layout
+> reference, the lifecycle diagrams, real imported sessions, a `latest_landscape` page and the first slice
+> of language support. Read [`JOURNEY-STORE-RESUME-2.md`](JOURNEY-STORE-RESUME-2.md) for that; this file
+> remains the record of phases 0–6 as they were measured.
 
 Branch: **`feat/journey-store`** (pushed, 11 commits stacked on `docs/journey-store-spec`; `main` is
 untouched at `7f4b9e8`). No PR — none was asked for.
