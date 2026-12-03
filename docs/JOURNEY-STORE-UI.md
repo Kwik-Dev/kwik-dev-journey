@@ -110,7 +110,8 @@ like a toggle: the chips do not move when the surface changes.
 | plate (x, y, w, h) | 8,8 304×430 | 8,8 359×617 | 13,13 641×315 |
 | plate bottom = strip top | 438 | 625 | 328 |
 | surface | 0,0 320×438 | 0,0 375×625 | 0,0 667×328 |
-| movie (16:9 fit) | 320×180 @ centre 160,219 | 375×211 @ centre 187,312 | 583×328 @ centre 333,164 |
+| transport band (centre y) | 421 | 608 | 311 |
+| movie (16:9 fit, above the band) | 320×180 @ centre 160,202 | 375×211 @ centre 187,296 | 523×294 @ centre 334,147 |
 | grid list top | 70 | 70 | 75 |
 | grid card | 272×54 @ x 24 | 327×54 @ x 24 | 609×54 @ x 29 |
 | 4 rows end at | 318 | 318 | 323 |
@@ -118,13 +119,14 @@ like a toggle: the chips do not move when the surface changes.
 Two things to read off this table:
 
 * **The movie is letterboxed, never stretched.** `vw = surface.w`, `vh = vw * 9/16`; if `vh >
-  surface.h` then `vh = surface.h`, `vw = vh * 16/9`. Centred on the surface. In portrait that leaves
-  white above and below — that is correct and expected, not a layout bug. `VIDEO_ASPECT` is a named
-  constant in `viewer.lua`, and a future clip with a different shape must be measured before that
-  constant is changed.
-* **The movie's bottom is nowhere near the chips.** In portrait the movie ends at y 418 and the chips
-  sit at 642. That 224 pt gap is deliberate: controls belong at the bottom of the screen, at a
-  position that does not move between STORY and VIDEO or between orientations.
+  surface.h - TRANSPORT` then `vh = surface.h - TRANSPORT`, `vw = vh * 16/9`. Centred in the surface
+  above the transport band (§4.4). In portrait that leaves black above and below — that is correct
+  and expected, not a layout bug. `VIDEO_ASPECT` is a named constant in `viewer.lua`, and a future
+  clip with a different shape must be measured before that constant is changed.
+* **The movie's bottom is nowhere near the chips.** In portrait the movie ends at y 401 and the chips
+  sit at 642. The transport row fills the band at 591–625, and the rest of the gap is the letterbox.
+  That is deliberate: controls belong at the bottom of the screen, at a position that does not move
+  between STORY and VIDEO or between orientations.
 
 ---
 
@@ -269,10 +271,24 @@ opens the sheet and the numbers are what is verified.
 
 ![viewer, video, landscape](img/journey-store-ui-viewer-landscape.png)
 
-* `native.newVideo(surface.centreX, surface.centreY, vw, vh)` with the letterbox rect from §3.
+* `native.newVideo(surface.centreX, (surface.h - TRANSPORT)/2, vw, vh)` with the letterbox rect
+  from §3.
 * Nothing is written to the object after create. No `resize`, no `translate`, no `isVisible`
   toggling to "move" it — a hidden surface is destroyed instead (`KNOWN-ISSUES` §3).
 * Chip row identical to §4.3, same coordinates. Switching STORY↔VIDEO must not move any chip.
+* **The transport band** (issue #7) is the bottom `TRANSPORT = 34` of the surface: the same y in
+  portrait and landscape, directly above the strip, and never under the movie — a tap does not reach
+  a native view, so a control drawn inside the movie's rect would be dead. Three parts, left to
+  right: a `62 × 24` chip that reads `PLAY` / `PAUSE` / `REPLAY`, the seekbar (track, fill, knob, and
+  one invisible hit rect `min(band, 28)` tall so the finger does not have to find a 4 pt line), and
+  the readout `m:ss / m:ss` right-aligned on the band's right edge. Words, not media glyphs: a system
+  font is not guaranteed to carry `▶` on every platform, and a missing glyph is a tofu box.
+* The transport exists only while the movie is on screen. It is built with the video surface and
+  destroyed with it — STORY destroys it, so nothing ticks `enterFrame` while the web view is up, and
+  `close` destroys it with the rest. The seekbar is inert until `totalTime > 0` (the `"ready"`
+  phase), seeks during a drag are throttled to one per 90 ms, and `enterFrame` does not touch the
+  knob while the finger is down. A movie that comes back already finished (the object outlives
+  STORY↔VIDEO) shows `REPLAY` at 100 %, not a `PLAY` that does nothing.
 
 ### 4.5 paywall and other modals
 
@@ -342,6 +358,7 @@ time the page is shown, not only the first time it is created.
 | date | change |
 | --- | --- |
 | 2026-12-02 | First version, written after issue #2's real cause was measured: `native.newVideo` is centre-addressed, §19 of `KNOWN-ISSUES` was wrong, and the viewer passed a rect corner. |
+| 2026-12-03 | Issue #7: the movie gets a transport band (§3 movie row, §4.4). The movie is letterboxed above the band rather than centred on the whole surface, so its centre moved up 17 pt in portrait; both evidence pictures in §4.4 were re-shot. |
 
 ## 8. How the pictures are produced
 

@@ -650,3 +650,29 @@ Two more traps found with it:
   page's own `bg` (above).
 * The exported `bg` layer also bakes a **debug label with the page name** at y≈0. Portrait hides it
   under the notch; landscape does not. `fitPageBackground` hides any text child equal to `UI.page`.
+
+---
+
+## 27. A native video that reached its end stays there, and `play()` does not restart it — `worked around`
+
+**Symptom.** After a journey's MP4 ran out, STORY → VIDEO returned the movie at its last frame with
+the transport offering `PLAY`; pressing it did nothing — no playback, and no `"ended"` event either
+(the log had no `transport ended` after the press).
+
+**Why.** A surface is parked, not destroyed (`§19`), so the same `native.newVideo` object survives a
+STORY↔VIDEO round trip and comes back at the end of its stream. `play()` on a player that is already
+at EOF does not rewind or re-fire `"ended"`, so a transport that trusts its own `playing` flag tells
+the user something false.
+
+**Workaround.** `viewer.lua` reads the clock, not its own memory: `syncClock` runs on `"ready"` *and*
+at build time (a reused movie object never fires `"ready"` again) and marks the transport ended when
+`currentTime >= totalTime - 0.25`. The bar then shows `REPLAY` at 100 %, and `REPLAY` seeks to 0 and
+plays — the one restart path the plugin honours after `"ended"`.
+
+Measured on the iPhone 6 skin, 2026-12-03: `gate-7-transport-paused.png` (paused at `0:04 / 1:27`)
+and `gate-7-transport-ended.png` (`REPLAY`, `1:27 / 1:27`) in `docs/evidence/journey-store/`.
+
+The transport's own rules — one `enterFrame` listener, `totalTime == 0` until `"ready"`, the knob
+suppressed while the finger is down, no listener left after `close` — are asserted headlessly in
+`tests/viewer_spec.lua` (`lua tests/run.lua`), because the Simulator delivers no synthetic taps
+(`§19`) and a screenshot cannot count listeners.

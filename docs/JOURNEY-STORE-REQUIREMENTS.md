@@ -237,6 +237,8 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 | R-32 | M | The viewer SHALL fill the screen minus the control strip, and SHALL survive rotation (re-creating the native view if that is what the platform requires). |
 | R-33 | S | The viewer SHALL remember the last journey opened and restore list scroll position when closed. |
 | R-34 | C | The viewer MAY remember per journey whether HTML or video was last used. |
+| R-30a | M | The movie view SHALL show a seekbar that reflects real playback position, scrub on drag without snapping back under the finger, and a play/pause control that acts from the current position. |
+| R-30b | M | The movie view SHALL show elapsed and total time, park its controls when the viewer switches to HTML, and offer a restart once the clip ends; no timer, listener or control SHALL outlive the viewer. |
 
 ### 6.7 Purchase, restore, entitlement
 

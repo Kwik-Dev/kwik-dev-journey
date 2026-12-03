@@ -55,6 +55,7 @@ local specs = {
   "tests.fsm_spec",
   "tests.bt_spec",
   "tests.providers_spec",
+  "tests.viewer_spec",
 }
 
 for _, name in ipairs(specs) do
