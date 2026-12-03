@@ -11,6 +11,7 @@ env.restore = false
 -- These three are commented out at rest: a plain `kwik run .` must boot to `latest` and sit
 -- still, or every manual look at the app is a scripted gate run (KNOWN-ISSUES §19).
 -- env.journeyAutoNav = "archive"
+-- env.journeyAutoLang = "ja"
 -- env.journeyAutoArchive = "viewerback"
 -- env.journeyAutoDeleteId = "2026-02-01"
 -- env.journeyAutoViewerToggle = false

@@ -190,6 +190,7 @@ images, sprites or audio of its own — it is one HTML and one MP4.
   "title": "The first page stops being a promise",
   "subtitle": "Cloud sandbox, week 1",
   "description": "From a render on this Mac to a deployed worker: what it took to serve one real page from the cloud.",
+  "language": "en",
   "publishedAt": "2026-12-01T07:41:00Z",
   "language": "en",
   "durationSec": 93,
@@ -205,7 +206,10 @@ images, sprites or audio of its own — it is one HTML and one MP4.
 
 `id` is the folder name (`R-8`) and the key everything uses; it equals `date` unless a collision
 forced `<date>-2` (`R-11`). `title` defaults to the HTML `<title>` if the publisher is not given
-one. `description` is one or two sentences for the buyer, shown under the title on the latest page;
+one. `language` is an ISO 639-1 code and belongs to the **journey**, not the series: a set may have some
+journeys translated and others not, so a missing language is simply absent, never mislabelled. Two
+language variants of one journey are two entries; until ids are language-aware (#5/#6) the second one
+carries a numeric suffix. `description` is one or two sentences for the buyer, shown under the title on the latest page;
 it is optional, the publisher takes `--description` or a `description.txt` beside the sources, and
 the app hides the block when it is empty — an empty string and an absent field mean the same thing. `free` defaults to `false`; the entry the catalog marks `latest` is free by definition
 (`US-1`). `html` is the only mandatory role besides `meta`; `mp4` and `thumb` may be absent

@@ -28,9 +28,43 @@ function M.journeys(index)
   return (cache and cache.journeys) or {}
 end
 
+--- The languages this catalog actually has, in a stable order (issue #6). Derived on the server and
+--- carried in the catalog so the dropdown exists before anything is downloaded.
+function M.langs(index)
+  local cache = index and index.catalog or nil
+  if cache and type(cache.langs) == "table" and #cache.langs > 0 then return cache.langs end
+  local seen, out = {}, {}
+  for _, entry in ipairs(M.journeys(index)) do
+    local lang = entry.language or "en"
+    if not seen[lang] then seen[lang] = true out[#out + 1] = lang end
+  end
+  table.sort(out)
+  return out
+end
+
+--- The language the user is reading. Per-device state in `index.ui`, never published.
+function M.lang(index)
+  local ui = index and index.ui
+  if ui and type(ui.lang) == "string" and ui.lang ~= "" then return ui.lang end
+  return "en"
+end
+
+function M.setLang(index, lang)
+  if not (index and type(lang) == "string" and lang ~= "") then return false end
+  index.ui = index.ui or {}
+  index.ui.lang = lang
+  return true
+end
+
+--- `latest` is per language: the server's latest only counts when it is in the language being read.
 function M.latestId(index)
   local cache = index and index.catalog or nil
-  return cache and cache.latest or nil
+  local latest = cache and cache.latest or nil
+  if not latest then return nil end
+  local entry = M.find(index, latest)
+  local lang = M.lang(index)
+  if entry and (entry.language or "en") ~= lang then return nil end
+  return latest
 end
 
 function M.find(index, id)
@@ -69,8 +103,14 @@ end
 --- The newest complete download, so a deleted `latest` does not look like a downgrade (design §6.4).
 function M.newestComplete(index)
   local best, bestDate = nil, nil
+  local lang = M.lang(index)
   for id, record in pairs((index and index.downloads) or {}) do
-    if record.status == "complete" then
+    local entry = M.find(index, id)
+    -- only the language being read: falling back across languages would show a Japanese reader an
+    -- English journey and call it theirs (issue #6). A record with no catalog entry keeps counting —
+    -- the index can describe a journey the catalog no longer lists.
+    local sameLanguage = (entry == nil) or (entry.language or "en") == lang
+    if record.status == "complete" and sameLanguage then
       local date = record.date or id
       if not bestDate or date > bestDate then best, bestDate = id, date end
     end
@@ -98,6 +138,7 @@ function M.rows(index, options)
   local downloads = (index and index.downloads) or {}
   local rows = {}
 
+  local activeLang = M.lang(index)
   for _, entry in ipairs(M.journeys(index)) do
     local record = downloads[entry.id]
     local state
@@ -120,8 +161,10 @@ function M.rows(index, options)
       state = (entitled or entry.free or M.isLatest(index, entry.id)) and "available" or "locked"
     end
 
+    if (entry.language or "en") == activeLang then
     rows[#rows + 1] = {
       id = entry.id,
+      language = entry.language or "en",
       date = entry.date or entry.id,
       title = entry.title or entry.id,
       subtitle = entry.subtitle or "",
@@ -135,6 +178,7 @@ function M.rows(index, options)
       thumbPath = (entry.files and entry.files.thumb) and entry.files.thumb.path or nil,
       error = record and record.lastError or nil,
     }
+    end
   end
 
   return rows

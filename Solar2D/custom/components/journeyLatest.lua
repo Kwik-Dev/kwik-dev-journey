@@ -151,7 +151,10 @@ local function build(UI)
   -- the bound source, in one line, so a support screenshot says what is on screen
   local src = layers.source(journey.index())
   local label = display.newText{ parent = group,
-    text = (src.kind == "downloaded") and ("DOWNLOADED · " .. tostring(src.id)) or "EMBEDDED",
+    text = (src.kind == "downloaded")
+      and ("DOWNLOADED · " .. tostring(src.id) .. " (" .. require("custom.journey.catalog").lang(
+        journey.index()) .. ")")
+      or "EMBEDDED",
     x = x + w - 12, y = ui.stripCentreY(), font = native.systemFont, fontSize = 10 }
   label.anchorX = 1
   label:setFillColor(0.42, 0.42, 0.45)

@@ -229,6 +229,23 @@ function J.sync(callback)
     J._stores:setIndex(index, { entitled = J:entitled() })
     log("catalog=fetched journeys=%d latest=%s", #index.catalog.journeys,
       tostring(index.catalog.latest))
+    -- first run: read in the device's language if the catalog has it (issue #6). Persisted once, so a
+    -- later choice in the dropdown is never overwritten.
+    if not (index.ui and index.ui.lang) then
+      local device = "en"
+      local okPref, pref = pcall(function()
+        return system.getPreference and system.getPreference("locale", "language")
+      end)
+      if okPref and type(pref) == "string" then device = pref:sub(1, 2):lower() end
+      local chosen = "en"
+      for _, lang in ipairs(catalog.langs(index)) do
+        if lang == device then chosen = lang end
+      end
+      catalog.setLang(index, chosen)
+      index_json.save(index)
+      log("language=%s (device %s, catalog %s)", chosen, device,
+        table.concat(catalog.langs(index), ","))
+    end
     J.prefetchThumbs()
     if J._onCatalog then J._onCatalog(index.catalog) end
     if callback then callback(true, "fetched") end

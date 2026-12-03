@@ -50,6 +50,7 @@ ROLE_NAMES = {"meta": "meta.json", "html": "journey.html", "mp4": "journey.mp4"}
 THUMB_NAME = "thumb.jpg"
 
 ID_RE = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2})(?:-(?P<seq>\d+))?$")
+LANG_RE = re.compile(r"^[a-z]{2}$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 
@@ -151,8 +152,8 @@ class Meta:
         if not isinstance(title, str) or not title.strip():
             faults.append(f"{where}: title is empty")
         language = raw.get("language", "en")
-        if not isinstance(language, str) or not language:
-            faults.append(f"{where}: language must be a non-empty string")
+        if not isinstance(language, str) or not LANG_RE.match(language):
+            faults.append(f"{where}: language '{language}' is not an ISO 639-1 code (en, ja, …)")
         published_at = raw.get("publishedAt")
         if not isinstance(published_at, str) or not published_at.endswith("Z"):
             faults.append(f"{where}: publishedAt must be an ISO-8601 UTC string")
@@ -220,6 +221,7 @@ class Entry:
     subtitle: str
     description: str
     publishedAt: str
+    language: str
     durationSec: int | None
     free: bool
     files: dict[str, CatalogRole]
@@ -267,6 +269,7 @@ class Entry:
             subtitle=str(raw.get("subtitle") or ""),
             description=str(raw.get("description") or ""),
             publishedAt=str(raw.get("publishedAt") or ""),
+            language=str(raw.get("language") or "en"),
             durationSec=raw.get("durationSec"),
             free=bool(raw.get("free", False)),
             files=files,
@@ -280,6 +283,7 @@ class Entry:
             "subtitle": self.subtitle,
             "description": self.description,
             "publishedAt": self.publishedAt,
+            "language": self.language,
             "free": self.free,
             "files": {role: ref.to_json() for role, ref in self.files.items()},
         }
@@ -336,6 +340,19 @@ class Catalog:
             for entry in entries:
                 if entry.id == latest and not entry.free:
                     faults.append(f"{where}: latest '{entry.id}' must be free (US-1)")
+            declared = raw.get("langs")
+            if declared is not None:
+                have = {entry.language for entry in entries}
+                if not isinstance(declared, list):
+                    faults.append(f"{where}: langs must be a list")
+                else:
+                    for lang in declared:
+                        if not isinstance(lang, str) or not LANG_RE.match(lang):
+                            faults.append(f"{where}: langs entry '{lang}' is not an ISO 639-1 code")
+                        elif lang not in have:
+                            faults.append(f"{where}: langs declares '{lang}' but no journey uses it")
+                    for lang in sorted(have - set(declared)):
+                        faults.append(f"{where}: journeys use '{lang}' but langs does not list it")
         if faults:
             raise JourneyError(faults)
         return cls(
@@ -352,6 +369,9 @@ class Catalog:
             "generatedAt": self.generatedAt,
             "latest": self.latest,
             "baseUrl": self.baseUrl,
+            # derived, never authored: the languages this tree actually contains, so the client can
+            # build its dropdown before downloading anything (issue #6)
+            "langs": sorted({entry.language for entry in self.journeys}),
             "journeys": [entry.to_json() for entry in self.journeys],
         }
 
@@ -569,6 +589,7 @@ def package(src: Path, out: Path, options: argparse.Namespace) -> dict[str, Any]
     catalog.journeys = [row for row in catalog.journeys if row.id != jid]
     catalog.journeys.append(
         Entry(id=jid, date=date, title=title, subtitle=meta.subtitle, description=meta.description,
+          language=meta.language,
               publishedAt=meta.publishedAt, durationSec=duration, free=meta.free,
               files=entry_files)
     )

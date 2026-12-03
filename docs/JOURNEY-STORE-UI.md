@@ -218,6 +218,17 @@ The page owns the layout; the store adds the chip row, one line of text, and the
 * `LATEST` chip, `92 × 22`, right edge `plate.right`, `y = strip centre`.
 * An empty archive prints `Nothing published yet.` at `listTop + 40` and nothing else.
 
+### 4.2b language
+
+* `catalog.json` carries a derived `langs[]`, so the dropdown exists before anything is downloaded.
+* The archive's strip has a **language chip at the left end** showing the active code (`EN` / `JA`);
+  tapping it opens a list of the catalog's languages above the strip. The footer text stays centred, so
+  the chip sits where nothing else is.
+* Switching is per device (`index.json → ui.lang`), persisted on change, and **recomputes the row set** —
+  the store caches rows, so a repaint alone would show the previous language's rows.
+* Rows are filtered by `entry.language`; `latest` is per language, and the latest page's source line
+  names the language it bound (`DOWNLOADED · 2026-11-28 (en)`).
+
 ### 4.3 viewer — HTML surface
 
 * `native.newWebView(surface.centreX, surface.centreY, surface.w, surface.h)`.

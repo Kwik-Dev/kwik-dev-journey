@@ -38,6 +38,7 @@ end
 
 local function closeModal()
   if state.modal then state.modal:removeSelf() state.modal = nil end
+  if state.langMenu then state.langMenu:removeSelf() state.langMenu = nil end
 end
 
 local function modal(title, body, actions)
@@ -289,6 +290,43 @@ function M.refresh()
   renderRows()
   renderFooter()
   local x, y, w, h = ui.plate()
+  -- language: the chip shows the code being read and opens a dropdown of what the catalog has
+  local catalog = require("custom.journey.catalog")
+  local langs = catalog.langs(journey().index())
+  if #langs > 1 then
+    local active = catalog.lang(journey().index())
+    local picker = ui.chip{ x = x + 30, y = ui.stripCentreY(), width = 44, height = 22,
+      label = active:upper(), fill = { 0.30, 0.33, 0.38, 0.92 },
+      onTap = function()
+        if state.langMenu then
+          state.langMenu:removeSelf()
+          state.langMenu = nil
+          return
+        end
+        local menu = display.newGroup()
+        state.group:insert(menu)
+        local boxH = 28 * #langs + 8
+        local box = display.newRoundedRect(menu, x + 30, ui.stripCentreY() - 12 - boxH * 0.5,
+          120, boxH, 8)
+        box:setFillColor(0.12, 0.13, 0.15, 0.96)
+        for index, lang in ipairs(langs) do
+          local row = ui.chip{ x = x + 30, y = ui.stripCentreY() - 20 - (#langs - index) * 28,
+            width = 112, height = 24, label = (lang == active) and ("● " .. lang:upper()) or lang:upper(),
+            onTap = function()
+              catalog.setLang(journey().index(), lang)
+              require("custom.journey.index_json").save(journey().index())
+              journey().stores():refresh()
+              if state.langMenu then state.langMenu:removeSelf() state.langMenu = nil end
+              log("language -> %s", lang)
+              require("custom.journey.viewer").close()
+              M.refresh()
+            end }
+          menu:insert(row)
+        end
+        state.langMenu = menu
+      end }
+    state.group:insert(picker)
+  end
   local latest = ui.chip{ x = x + w - 46, y = ui.stripCentreY(), width = 92,
     label = "LATEST", fill = { 0.12, 0.12, 0.14, 0.92 },
     onTap = function() gotoPage("latest", "slideRight") end }
@@ -323,6 +361,19 @@ local function build(UI)
   -- Scripted evidence runs (the Simulator delivers no synthetic clicks to Corona objects). Never set
   -- in a build; each step logs so a screenshot can be matched to a line.
   local env = require("env")
+  -- scripted gate runs: `env.journeyAutoLang = "ja"` switches language without a tap (the Simulator
+  -- never delivers a synthetic tap to a Corona object, KNOWN-ISSUES 19)
+  local autoLang = rawget(env, "journeyAutoLang")
+  if autoLang then
+    timer.performWithDelay(900, function()
+      require("custom.journey.catalog").setLang(journey().index(), autoLang)
+      require("custom.journey.index_json").save(journey().index())
+      journey().stores():refresh()
+      log("auto: language -> %s", tostring(autoLang))
+      M.refresh()
+    end)
+  end
+
   local step = rawget(env, "journeyAutoArchive")
   if step == "purchase" then
     timer.performWithDelay(1500, function()
