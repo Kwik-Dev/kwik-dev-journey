@@ -1107,3 +1107,44 @@ the chip handler's `closeModal()` ever dismissed it.
 **Verdict.** Fixed. The 2.5 s dead tap (a debug-mode fake, but a real store round-trip on device) is
 still there: the sheet waits for the price rather than opening with the neutral label first
 (`R-43` allows both). That is a UI decision, not a bug, and it is not what this entry fixed.
+
+---
+
+## 35. Decided: the template rename stays, and no template is renamed — `closed by decision`
+
+After §30's workaround had been in use for a full device build (bundle `2026.12.51020`, iPad, one journey
+downloaded and one fake purchase unlocked), a parallel session proposed removing the workaround by
+renaming the plugin's 76 Mustache templates to `*.lua.tmpl` (plus a resolver in the CLI and in the
+plugin, and the same change in the project template). The operator refused it — the reason is the
+rename itself, not the reasoning behind it — and chose to keep what is in this repo:
+
+```
+Scripts/device_build.sh prepare     # resources/template -> .template, kwik.bytecode.bak -> .kwik.bytecode.bak
+Build in the Simulator
+Scripts/device_build.sh restore     # before authoring (kwik page/layer/command) or committing
+Scripts/device_build.sh status      # HIDDEN / VISIBLE ("a build will fail here") / ABSENT
+```
+
+The cost is awareness, not code: a developer has to know the step exists. `status` is what makes that
+checkable rather than remembered, and `prepare`/`restore` are idempotent (`already hidden` / `already in
+place` / `missing — run: kwik install`), so running one twice is harmless. `env.lua`'s `setPlugin()`
+keeps doing the same rename by mode for the Simulator (development un-hides, production hides), which is
+why a production-mode run leaves the tree hidden without anyone asking.
+
+Two facts from that review worth keeping:
+
+* Those 53 `*.lua` files under `resources/template` are read by **the editor**, through a *dynamically
+  built* require name (`kwik5-plugin/kwik/editor/util.lua:695`: `"template.components.pageX." .. class
+  .. ".defaults." .. class`) — which is why no literal `require("…template…")` exists anywhere, in the
+  plugin or in this project, and why hiding the tree cannot break a shipped build. `env.mode =
+  "production"` is what makes that true for the device.
+* A single `*` does not cross a separator in the `rsync --exclude` pattern `excludeFiles` becomes, so
+  the `lua_modules/kwiksher/resources/template/*` entry never excluded nested templates; the copy
+  step's hardcoded `--exclude='**/*.lua'` masked it. Moot while the tree is hidden (the dot entry does
+  the excluding), and the pattern is `**` now, so the belt-and-braces entry matches what it names.
+
+The refused work is parked, not deleted: `kwik-dev-journey fix/device-build-without-rename @ a418be3`,
+`kwik5-plugin fix/template-extension @ 9f4e1aa`, `kwik5-CLI fix/template-resolver @ 8c7edb3`,
+`kwik5-project-template fix/env-device-requires @ 023d9cf`. It is the path back **if Solar2D ever makes
+the packager skip non-Lua or honour `excludeFiles` at compile time** — that route removes the rename with
+no template renaming at all, and it is the only one this decision leaves open.
