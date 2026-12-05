@@ -81,4 +81,28 @@ return {
     t.is_nil(cfg.tokenFor("fixtures__en__2026-01-01"),
       "the Worker compares sub to the path segment, so the namespaced key must not resolve")
   end,
+  ["storeDebug is per target: faked purchases are for the Simulator and the beta lane"] = function(t)
+    -- R-40: the Simulator always fakes a purchase; a device follows its env table. This is the
+    -- headless half — that `stage` turns it on and `prod` keeps it off — plus the provider's rule.
+    t.eq(dofile("Solar2D/custom/config/env/dev.lua").storeDebug, true, "dev")
+    t.eq(dofile("Solar2D/custom/config/env/stage.lua").storeDebug, true, "the iPad beta lane")
+    t.eq(dofile("Solar2D/custom/config/env/prod.lua").storeDebug, false,
+      "a shipped build that fakes a purchase hands the archive to everyone")
+
+    package.loaded["env"] = { target = "stage", mode = "production" }
+    local apple = require("custom.journey.providers.apple")
+    local function on(environment)
+      _G.system = { getInfo = function(key)
+        if key == "environment" then return environment end
+        return nil
+      end }
+    end
+
+    on("simulator")
+    t.eq(apple.debugMode{}, true, "the Simulator has no store to talk to")
+    on("device")
+    t.eq(apple.debugMode{ debugMode = true }, true, "a beta build asks for it")
+    t.eq(apple.debugMode{ debugMode = false }, false, "prod keeps the real store")
+    t.eq(apple.debugMode{}, false, "a device that did not ask must not fake a purchase")
+  end,
 }

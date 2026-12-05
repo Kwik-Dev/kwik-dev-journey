@@ -51,6 +51,13 @@ return {
   polarSandbox = true,           -- sandbox products, real webhook plumbing
   polarOrgId = "00000000-0000-0000-0000-000000000000",
 
+  -- Faked store purchases, on a device as well as on the Simulator (R-40 as amended): stage is the
+  -- beta lane, the iPad testers have no App Store account for this product yet, and the archive is
+  -- still a demonstration. `iap_badger` warns with an alert at init, and every purchase logs
+  -- "store FAKING PURCHASES on a device". `prod.lua` keeps this false — a shipped build that fakes a
+  -- purchase hands the archive to everyone.
+  storeDebug = true,
+
   products = {
     apple  = "com.kwiksher.kwik5.journey.archive",
     google = "com.kwiksher.kwik5.journey.archive",

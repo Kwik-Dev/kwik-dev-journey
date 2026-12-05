@@ -147,6 +147,8 @@ function M._blackboard(self, entry, record, id)
     retryDelays = self.limits.retryDelays,
     role = nil,
     roleFile = {},
+    -- set when the server has already said "no" (a 403/404): no retry delay can change that
+    terminal = false,
 
     is_complete = function() return record.status == "complete" end,
     entitled_or_free = function()
@@ -224,6 +226,13 @@ function M._fetch(self, bb, entry, record, id)
     if not ok then
       self.networkDown = (note == "network")
       bb.failReason = note or "fetch_failed"
+      -- the HTTP status is the one thing a support log must keep (KNOWN-ISSUES §32): `http 403` says
+      -- "not allowed"; `commit` used to say "a file went missing" and sent a beta session hunting
+      -- a rename bug that did not exist.
+      if type(info) == "table" and info.status then
+        bb.failReason = bb.failReason .. " " .. tostring(info.status)
+      end
+      if type(info) == "table" and info.terminal then bb.terminal = true end
       log("fetch id=%s role=%s failed note=%s err=%s", id, role, tostring(note), tostring(err))
       bt.pending(bb, bt.FAILED)
       self:_tick()

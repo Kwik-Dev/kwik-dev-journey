@@ -82,6 +82,9 @@ function M.init(self, options)
       apiBase = table_.polarApiBase,
       salt = options.salt,
       iap = options.iap,
+      -- `storeDebug` is the per-environment answer to "do purchases get faked?" (R-40). A beta
+      -- device build sets it true in its env table; `options.storeDebug` overrides for one run.
+      debugMode = (options.storeDebug ~= nil) and options.storeDebug or table_.storeDebug,
     })
     if not ok then
       log("entitlement: %s init failed: %s", tostring(self.name), tostring(err))

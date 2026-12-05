@@ -249,7 +249,7 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 | R-37 | M | Purchase and restore SHALL both be reachable from the archive page, and both SHALL update the UI without a restart. |
 | R-38 | M | Entitlement SHALL be cached in `index.json` (with a timestamp and source) so the archive opens offline for a known buyer. |
 | R-39 | M | Cancelled and failed purchases SHALL be distinguished, SHALL not grant access, and SHALL not leave a spinner on screen. |
-| R-40 | M | On the Simulator the purchase SHALL run in `iap_badger` debug mode; the same build on device SHALL use the real store. |
+| R-40 | M | On the Simulator the purchase SHALL run in `iap_badger` debug mode. On device it SHALL use the real store, **except** when the build's environment table sets `storeDebug = true` — the beta lane, where `iap_badger` fakes the purchase so a tester needs no App Store account. `prod` SHALL keep `storeDebug = false` (KNOWN-ISSUES §32). |
 | R-41 | S | Restore SHALL be idempotent and safe to press repeatedly. |
 | R-42 | S | A purchase that the store reports but that fails local persistence SHALL still unlock the running app and log loudly (never "paid but locked in the same session"). |
 | R-43 | C | The paywall SHOULD show the store's localized price when available, otherwise a neutral label. |

@@ -448,6 +448,11 @@ env.mode   = "production"       -- エディタ用の装飾なし、Kwik エデ�
 env.target = "prod"             -- テスト中は "stage"
 ```
 
+購入の偽装は環境テーブルの `storeDebug` で決まります（`R-40`）。Simulator は常に偽装し、実機は
+`stage.lua` が `storeDebug = true` なので **iPad のベータでも Apple アカウント不要**で UNLOCK が動きます
+（`iap_badger` が「debug mode on device」の警告ダイアログを出し、ログにも
+`store FAKING PURCHASES` と残ります）。`prod.lua` は `false` のままにしてください。
+
 `Solar2D/build.settings` のうち、次の 4 つはテンプレート既定値なので出荷前に直してください。
 
 | キー | 現在 | 必要なこと |
@@ -481,6 +486,11 @@ env.target = "prod"             -- テスト中は "stage"
 | ビューアの背後にページが見える | 背景は**セーフエリア**全体を覆う必要があり、ビューア表示中はページ側のチップ行を隠す（`JOURNEY-STORE-UI.md` §4.0、`KNOWN-ISSUES` §26） |
 | 開発レーンでダウンロードが 403 | トークン必須。`--require-token` で起動し、`dev.lua` の `mediaToken = true` を保つ |
 | Simulator で購入が成立しない | `iap_badger` のデバッグモードが購入を偽装する。在庫ファイルは `Documents/journey_store.txt`（`KNOWN-ISSUES` §15） |
+| 購入成功後もペイウォールが残る | 購入後にシートを閉じていなかった。成功時に `closeModal()`、さらに遅れて届いた価格応答が再表示しないよう世代番号でガード（`KNOWN-ISSUES` §34） |
+| 購入したのにカードが LOCKED のまま | ゲートは開いたがグリッドに伝わっていない。ロックを再計算するのは `stores:setEntitled()`（`KNOWN-ISSUES` §33） |
+| stage で `lastError: "http 403"` | Worker がメディアトークンを拒否しています。`wrangler secret put SIGNING_SECRET --env stage` と `stage_tokens.lua` のトークンが食い違っている（シークレットを回すと、既に配布済みのビルドに入っているトークンは全部無効になります）。シークレットが固まったら `Scripts/stage_token.py --id <journey-id> --secret-from .env.stage` で再発行（`KNOWN-ISSUES` §32） |
+| 実機のログを見たい | `print` は `NSLog` として統合ログに載ります。`uvx --from pymobiledevice3 pymobiledevice3 syslog live --udid <udid>`（Console.app の実機ビューでも同じ）。`devicectl device process launch --console` には Lua ローダの `io.stderr` しか出ず、`print` は出ません（`KNOWN-ISSUES` §32） |
+| iPad ベータで Apple アカウント無しに UNLOCK したい | 環境テーブルの `storeDebug = true`（`stage.lua`）。実機では `iap_badger` が警告ダイアログを出し、ログは `store FAKING PURCHASES`（`R-40`、`KNOWN-ISSUES` §32） |
 | カタログ取得に失敗しても動く | 同梱ジャーニーがフォールバック。起動ログの `catalog=error reason=network` が手がかり |
 
 完全な一覧は [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md)。推測ではなく計測に基づく記録です。

@@ -149,6 +149,9 @@ tick = function(node_, bb)
     while node_.attempt <= node_.times do
       local status = tick(node_.child, bb)
       if status ~= M.FAILED then return status end
+      -- the server answered "no" (a 403/404): waiting does not change it, so the budget is spent
+      -- rather than slept through (`bb.terminal`, KNOWN-ISSUES §32)
+      if bb.terminal then break end
       if node_.attempt == node_.times then break end
       local delay = node_.delays[node_.attempt] or node_.delays[#node_.delays]
       node_.attempt = node_.attempt + 1

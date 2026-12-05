@@ -19,6 +19,12 @@ return {
   polarSandbox = false,          -- api.polar.sh
   polarOrgId = "00000000-0000-0000-0000-000000000000",
 
+  -- Never true in a shipped build: `iap_badger` in debug mode grants the archive to anyone who
+  -- presses UNLOCK, and the player is told so by an alert. A beta device build belongs on `stage`,
+  -- where the same switch is on (R-40). Flip this only for a beta build you are handing to a tester
+  -- and will not submit.
+  storeDebug = false,
+
   products = {
     apple  = "com.kwiksher.kwik5.journey.archive",
     google = "com.kwiksher.kwik5.journey.archive",

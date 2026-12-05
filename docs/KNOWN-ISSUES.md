@@ -952,3 +952,158 @@ produced `…Journey.appcustom/…`; the entry spells the separator out now.
 
 Lesson worth keeping: a device-only failure has to be fixed at the same *phase* as the code that
 triggers it. Module-load requires cannot be repaired from `boot()`.
+
+---
+
+## 32. A 403 is not a failed transfer; the store blamed a rename — `fixed` in the client, `open` on the Worker
+
+Reported from the iPad beta: pressing DOWNLOAD on the first archive card failed instantly.
+
+**Evidence.** The device's own `index.json` (pulled with
+`xcrun devicectl device copy from --domain-type appDataContainer`) is the first honest witness — the
+ledger already knew the reason was wrong:
+
+```json
+"downloads": { "cloud__en__2026-11-28": { "status": "failed", "lastError": "commit", "files": [] } }
+```
+
+`commit` is the note `remote.download` gives up with when `os.rename` cannot find the `.part` file.
+There was no `.part` file because there had never been a transfer. Reproduced on the Simulator with
+the archive's own drive hook (`env.journeyAutoNav = "archive"`, `env.journeyAutoArchive = "download"`):
+
+```
+[journey] fetch start id=2026-11-28 role=meta url=https://journey-api-stage.kwiksher.workers.dev/v1/journeys/cloud/en/2026-11-28/meta.json
+[journey] dl phase=ended status=403 error=false transferred=9 total=nil
+[journey] fetch id=2026-11-28 role=meta failed note=commit err=…/Application Support/dl-2026-11-28-meta.part: No such file or directory / open failed: dl-2026-11-28-meta.part
+```
+
+Three separate faults, in the order they bit:
+
+1. **`network.download` does not flag an HTTP error status.** A 403 arrives as `phase=ended`,
+   `isError=false`, `total=nil`, with the 9-byte body `forbidden` written nowhere. The `ended` branch
+   only guarded on `isError` and on a non-nil `total`, so the 403 fell through to the commit, which
+   then failed on a missing file — and *that* is what `lastError` recorded. Now `remote.download`
+   reads `event.status` first: a 4xx is `note=http` plus `terminal=true` (no retry — it cost three
+   requests and 8 s of delays), 408/429 and 5xx stay `network`, and `lastError` reads `http 403`.
+2. **The device log was reachable, but not through the command I reached for first.** `print` on iOS
+   goes to `NSLog`, so every `[journey] …` line is in the unified log all along:
+
+   ```
+   $ uvx --from pymobiledevice3 pymobiledevice3 syslog live --udid <udid> | grep -F '[journey]'
+   19:08:18  Kwik-Dev Journey{…}  <NOTICE>: [journey] boot schema=1 entries=0 entitled=true catalog=pending journeys=6 target=stage provider=apple mediaToken=true
+   19:08:18  Kwik-Dev Journey{…}  <NOTICE>: [journey] store provider=apple debug=true
+   ```
+
+   `xcrun devicectl device process launch --console` shows only what the Lua *loader* writes to
+   `io.stderr` — never a `print` — and `log collect --device` needs root. The unprivileged reader is
+   the one above (Console.app's own device view shows the same stream).
+3. **The stage Worker rejects every media token it is given**, so the 403 is not a client bug and no
+   build can download until it is fixed:
+
+   ```
+   $ curl -r 0-0 '…/v1/journeys/cloud/en/2026-11-28/meta.json?t=<the token stage_tokens.lua ships>'
+   forbidden                     # 403; …/v1/thumbs/cloud/en/2026-11-28.jpg answers 206, so the bucket is fine
+   $ npx wrangler deployments list --env stage
+   Created: 2026-12-05T06:07:40Z   Source: Secret Change     # …the SIGNING_SECRET was rotated
+   ```
+
+   The tokens in `Solar2D/custom/config/env/stage_tokens.lua` were minted at 15:07 JST *from*
+   `.env.stage`, whose mtime is 14:06 JST — i.e. from the secret that the 15:07:40Z rotation
+   replaced. `Scripts/stage_token.py --check --secret-from .env.stage` is the one-line way to prove
+   which side is stale; re-mint after the rotation, or put the local secret back on the Worker with
+   `wrangler secret put SIGNING_SECRET --env stage`. A rotated signing secret invalidates every
+   token already inside an installed build, which is the reason `stage.lua` says so in a comment —
+   this is what that comment looks like when it happens.
+
+**Verdict.** The client half is fixed and covered headless (`tests/remote_spec.lua`: 403 → `http`
+and no commit, 429/500 → retryable, a complete transfer → one rename). The server half is a
+deployment step, not code: until the secret and the shipped tokens agree, `lastError` now says
+`http 403` instead of blaming a rename — and that is exactly what the device reported after the fix
+and after a re-mint that did not also move the Worker's secret:
+
+```json
+"cloud__en__2026-11-28": { "status": "failed", "lastError": "http 403", "files": [] }
+```
+
+`npx wrangler deployments list --env stage` is the check: re-minting tokens (which only needs
+`.env.stage`) leaves the version list unchanged, so a `Secret Change` entry *after* the mint is the
+proof that the Worker is signing with the same key. No new entry = the downloads still 403.
+
+---
+
+## 33. A successful purchase left the card LOCKED — `fixed`
+
+The second half of the same beta session: tap a LOCKED card → the paywall's UNLOCK → `iap_badger`'s
+debug dialog → *Successful* → the purchase lands, and the card keeps saying LOCKED.
+
+**Evidence.** Everything the store wrote was correct — the gate opened, the cache was updated, the
+inventory survived a relaunch:
+
+```
+index.json  "entitlement": { "state": "GRANTED", "active": true, "provider": "apple", … }
+[journey]   store provider=apple debug=true
+[journey]   store FAKING PURCHASES on a device (storeDebug) — a beta build only, never an App Store one
+[journey]   boot schema=1 entries=0 entitled=true … provider=apple mediaToken=true
+[journey]   header bar sets=2 active=cloud lang=en new=true locked=false     ← even the header agrees
+```
+
+Yet `badgeText(row)` kept returning `"LOCKED"`, i.e. `catalog.rows` was still being handed
+`entitled = false`.
+
+**Cause.** The lock state is a *row option in `stores`*, not something the gate can change:
+`catalog.rows(index, { entitled = … })` (`catalog.lua:360`). The archive's handler was
+
+```lua
+gate:onChange(function(active, reason) … M.refresh() end)
+```
+
+and `M.refresh()` only re-reads `journey().rows()` — the rows the store had already computed with
+`options.entitled = false` at boot. The store has `setEntitled()` for exactly this (`stores_spec`
+even asserts "entitlement flips every locked row at once"), but nothing on the purchase path called
+it, so the repaint repainted the same chip. The gate was open and the grid did not know.
+
+**Fix.** The archive's `onChange` now tells the store before it repaints:
+
+```lua
+journey().stores():setEntitled(active == true)   -- recompute rows, publish them
+M.refresh()                                      -- paint (also covers "before any subscription")
+```
+
+**Verdict.** Fixed in `custom/components/journeyArchive.lua`. The rule to keep: a component may own a
+*view* of the data, never the data — a purchase that the gate accepted must reach the store that
+computed the lock, and only then the screen.
+
+---
+
+## 34. The paywall came back after the unlock — `fixed`
+
+Third report from the same beta session: UNLOCK → *Successful* → the card correctly flipped to
+DOWNLOAD, but the paywall sheet stayed on screen.
+
+**Cause.** `paywall()` builds its sheet inside the store's price callback:
+
+```lua
+gate:price(function(price) modal("JOURNEY ARCHIVE", text, { … }) end)
+```
+
+and `iap_badger` answers that callback from a **timer**, not from the tap — in debug mode
+`loadProducts` fakes the store with `timer.performWithDelay(2500, …)` (`iap_badger.lua:2175`). So
+between the tap on a LOCKED card and the sheet there are two and a half seconds of nothing, which
+invites a second tap; each tap is its own price request, and nothing tied a late answer to the sheet
+that asked for it. `modal()` closes the previous sheet before drawing, so a duplicate is invisible
+*while it arrives early* — but an answer that lands after the purchase re-created the paywall over an
+archive that had just been unlocked. The sheet also outlived the purchase it started, because only
+the chip handler's `closeModal()` ever dismissed it.
+
+**Fix** (`custom/components/journeyArchive.lua`):
+
+* every `closeModal()` bumps `paywallSeq`, and the price callback returns early when its sequence is
+  stale or when the gate is already open — a late answer cannot resurrect the sheet;
+* `paywall()` returns immediately when `journey():entitled()`, and its purchase/restore callbacks
+  call `closeModal()` on success;
+* the `gate:onChange` handler closes the sheet on a grant too, so a restore from the paywall behaves
+  the same way.
+
+**Verdict.** Fixed. The 2.5 s dead tap (a debug-mode fake, but a real store round-trip on device) is
+still there: the sheet waits for the price rather than opening with the neutral label first
+(`R-43` allows both). That is a UI decision, not a bug, and it is not what this entry fixed.

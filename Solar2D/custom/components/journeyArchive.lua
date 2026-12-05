@@ -97,7 +97,13 @@ end
 
 -- ------------------------------------------------------------------ modals
 
+-- The paywall is the one sheet whose content arrives late (a store round-trip for the price, and
+-- `iap_badger` fakes it with a 2.5 s timer). Every close bumps this, so a price answer that lands
+-- after the sheet was dismissed — or after the gate opened — cannot rebuild it (KNOWN-ISSUES §34).
+local paywallSeq = 0
+
 local function closeModal()
+  paywallSeq = paywallSeq + 1
   if state.modal then state.modal:removeSelf() state.modal = nil end
   if state.langMenu then state.langMenu:removeSelf() state.langMenu = nil end
 end
@@ -142,19 +148,30 @@ end
 
 local function paywall()
   local gate = journey().entitlement()
+  if gate:entitled() then return end     -- nothing left to sell: the unlock already landed
+  paywallSeq = paywallSeq + 1
+  local seq = paywallSeq
   gate:price(function(price)
+    -- the price is a store round-trip: by the time it answers, this sheet may have been replaced,
+    -- dismissed, or made unnecessary by a purchase that landed while it waited
+    if seq ~= paywallSeq then return end
+    if journey():entitled() then return end
     local text = price and ("Unlock every past journey · " .. tostring(price))
       or "Unlock every past journey"
     modal("JOURNEY ARCHIVE", text, {
       { label = "UNLOCK", primary = true, onTap = function()
           gate:purchase(function(active, reason)
             log("purchase active=%s reason=%s", tostring(active), tostring(reason))
+            -- the sheet asked the question; once it is answered the sheet goes away, whatever the
+            -- purchase reported (the repaint below is what shows the new state)
+            if active then closeModal() end
             M.refresh()
           end)
         end },
       { label = "RESTORE PURCHASES", onTap = function()
           gate:restore(function(active, reason)
             log("restore active=%s reason=%s", tostring(active), tostring(reason))
+            if active then closeModal() end
             M.refresh()
           end)
         end },
@@ -480,6 +497,13 @@ local function build(UI)
   gate:onChange(function(active, reason)
     log("entitlement active=%s reason=%s — repainting without a rebuild", tostring(active),
       tostring(reason))
+    -- an unlock dismisses the sheet that asked for it (a refund leaves a sheet alone)
+    if active then closeModal() end
+    -- The lock state is a *row option in the stores*, not something the gate can change on its own.
+    -- Repainting from the store without telling it first re-drew the same LOCKED chip after a
+    -- successful purchase — measured on the iPad beta with a faked iap_badger purchase that had
+    -- already written `entitlement.active = true` into index.json (KNOWN-ISSUES §33).
+    journey().stores():setEntitled(active == true)
     M.refresh()
   end)
 

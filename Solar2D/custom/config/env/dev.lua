@@ -32,6 +32,7 @@ return {
 
   -- dev affordances
   devProvider = "apple",         -- the Simulator has no store, but iap_badger can fake one
+  storeDebug = true,             -- faked purchases; the Simulator does this anyway, a dev device needs the key
   sourceMode = "layers",         -- §6.2; "page" is the unbuilt alternative
   mockEntitled = false,          -- true = skip the store, pretend the archive is bought
   verifyAll = true,              -- desktop/dev can afford a whole-file sha256

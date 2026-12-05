@@ -474,6 +474,12 @@ env.mode   = "production"       -- no editor chrome, no Kwik editor
 env.target = "prod"             -- or "stage" while testing
 ```
 
+Whether a purchase is faked is decided by the environment table's `storeDebug` (`R-40`). The
+Simulator always fakes; `stage.lua` sets `storeDebug = true`, so the iPad beta can press UNLOCK with
+no Apple account (`iap_badger` shows its "debug mode on device" warning, and the log says
+`store FAKING PURCHASES`). `prod.lua` keeps it `false` — a shipped build that fakes a purchase hands
+the archive to everyone.
+
 Four things in `Solar2D/build.settings` are template defaults and must be fixed before you ship:
 
 | key | now | what it needs |
@@ -506,7 +512,12 @@ install it into Photoshop.
 | movie/report drawn in the wrong place | native views are centre-addressed and cannot be resized after create (`KNOWN-ISSUES` §19, §23); a rotation rebuilds, it never re-lays-out |
 | viewer shows the page behind the movie | the backdrop must cover the **safe** content area, and the page's own chip row is hidden while the viewer is open (`JOURNEY-STORE-UI.md` §4.0, `KNOWN-ISSUES` §26) |
 | download 403 in the dev lane | token required: run the dev server with `--require-token` **and** keep `mediaToken = true` in `dev.lua` |
+| the paywall stays on screen after a successful purchase | the sheet outlived the purchase: `closeModal()` on grant, plus a stale-sequence guard so a late price answer cannot rebuild it (`KNOWN-ISSUES` §34) |
+| a purchased card still says LOCKED | the gate opened but the grid was not told: `stores:setEntitled()` is what recomputes the lock (`KNOWN-ISSUES` §33) |
+| download fails with `lastError: "http 403"` on stage | the Worker rejected the media token: `wrangler secret put SIGNING_SECRET --env stage` and the tokens in `stage_tokens.lua` disagree (a rotation invalidates every token already inside an installed build). Re-mint with `Scripts/stage_token.py --id <journey-id> --secret-from .env.stage` after the secret stops moving (`KNOWN-ISSUES` §32) |
+| need the device log | `print` reaches the unified log as `NSLog`: `uvx --from pymobiledevice3 pymobiledevice3 syslog live --udid <udid>` (or Console.app's own device view). `devicectl device process launch --console` shows only the Lua loader's `io.stderr`, never a `print` (`KNOWN-ISSUES` §32) |
 | store never unlocks in the Simulator | `iap_badger` debug mode fakes the purchase; the inventory file is `journey_store.txt` in `Documents` (`KNOWN-ISSUES` §15) |
+| iPad beta needs UNLOCK to work without an App Store account | that is `storeDebug = true` in the env table (`stage.lua`); on a device `iap_badger` shows a "debug mode" alert and the log says `store FAKING PURCHASES` (`R-40`, `KNOWN-ISSUES` §32) |
 | catalog fetch fails, app still works | the embedded/bundled journey is the fallback; `catalog=error reason=network` in the boot log is the clue |
 
 The full list is [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md), each entry measured rather than

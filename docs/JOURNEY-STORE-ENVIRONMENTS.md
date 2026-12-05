@@ -28,13 +28,16 @@ Companion to [`JOURNEY-STORE-DESIGN.md`](JOURNEY-STORE-DESIGN.md) §12 (publishi
 | R2 | none | `journey-media-stage` | `journey-media` |
 | media token | **off** (`mediaToken = false`) | on | on |
 | Polar | sandbox, products optional | sandbox | live `api.polar.sh` |
-| store purchases | `iap_badger` debug mode (Simulator fakes it) | real sandbox Apple account | live |
+| store purchases | `iap_badger` debug mode (Simulator fakes it; `storeDebug = true`) | `iap_badger` debug mode on the device too while beta (`storeDebug = true`) — a tester needs no Apple account | live |
 | `mockEntitled` | may be `true` locally | false | **false, always** |
 | `verifyAll` (whole-file sha256) | true | false | false |
 | log level | `debug` | `info` | `warn` |
 
 `mockEntitled` and `mediaToken = false` are the two switches that must never reach a shipped build.
-`boot()` logs the resolved target and both switches on one line, so a support log answers "which
+`storeDebug` is the third, and it is the one that changes hands: `stage` sets it so a beta iPad can
+open the paywall without an App Store account (`R-40`), `prod` keeps it `false`, and the provider logs
+`store FAKING PURCHASES on a device` whenever it is on outside the Simulator. `boot()` logs the
+resolved target and the gating switches on one line, so a support log answers "which
 environment and is gating on?" without a build number:
 
 ```

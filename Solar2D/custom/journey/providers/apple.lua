@@ -19,12 +19,31 @@ local function log(fmt, ...)
   print("[journey] " .. string.format(fmt, ...))
 end
 
+--- Is this a run whose purchases are faked?
+---
+--- The Simulator always fakes (`R-40`). A DEVICE fakes only when the build asks for it, and a beta
+--- build does: `storeDebug = true` in the environment table turns an iPad into a device whose store
+--- answers from the catalogue, so the paywall can be exercised without an App Store account, a
+--- sandbox tester or a review cycle. `env.journeyStoreDebug` is the one-off override for a build that
+--- did not set the table key.
+---
+--- On device `iap_badger` shows its own "Running IAP Badger in debug mode on device" alert at init;
+--- that alert is the proof the flag took effect, so do not silence it.
+function M.debugMode(options)
+  if system.getInfo("environment") == "simulator" then return true end
+  if type(options) == "table" and options.debugMode ~= nil then return options.debugMode == true end
+  local ok, env = pcall(require, "env")
+  return ok and type(env) == "table" and rawget(env, "journeyStoreDebug") == true
+end
+
 --- `onChange(active, reason)` is how the façade learns that a restore or a refund moved the gate.
 function M.init(options)
   options = options or {}
   if iap then return true end
   iap = options.iap or require("iap_badger")
   M._iap = iap
+
+  local debugMode = M.debugMode(options)
 
   local catalogue = {
     products = {
@@ -64,7 +83,10 @@ function M.init(options)
     -- salt, and that would erase a paid purchase on every release (KNOWN-ISSUES §16). It changes
     -- only when the inventory format changes, and then only with a migration.
     salt = options.salt or "journey-inventory-v1",
-    debugMode = (system.getInfo("environment") == "simulator"),
+    -- Faked purchases: always on the Simulator, on a device only when `storeDebug` says so (R-40).
+    -- iap_badger accepts this on a device and warns the player with an alert; there is no store call
+    -- on the purchase path, so a build without an App Store account can still open the paywall.
+    debugMode = debugMode,
     handleInvalidProductIDs = true,
     googleConvertOwnedPurchaseEvents = true,
     -- a bad hash must never look like "my purchase vanished" (design §9.2)
@@ -82,7 +104,10 @@ function M.init(options)
     end,
   }
 
-  log("store provider=apple debug=%s", tostring(system.getInfo("environment") == "simulator"))
+  log("store provider=apple debug=%s", tostring(debugMode))
+  if debugMode and system.getInfo("environment") ~= "simulator" then
+    log("store FAKING PURCHASES on a device (storeDebug) — a beta build only, never an App Store one")
+  end
   return true
 end
 

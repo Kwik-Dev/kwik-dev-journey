@@ -129,7 +129,23 @@ function self_download(self, options, onDone)
         options.onProgress(transferred, total)
       end
     elseif event.phase == "ended" then
-      if event.isError or (expected and event.total and event.total ~= expected) then
+      -- Solar2D does NOT set `isError` for an HTTP error status: a 403 arrives as
+      -- `phase=ended status=403 error=false transferred=9 total=nil`. The old guard only looked at
+      -- `isError` and at a non-nil `total`, so a 9-byte "forbidden" body walked on into the commit,
+      -- `paths.rename` found no `.part`, and the store reported `note=commit` — a rename bug that did
+      -- not exist (KNOWN-ISSUES §32). The status is the only honest verdict here.
+      local status = tonumber(event.status)
+      if event.isError then
+        return onDone(false, { name = target, status = status }, "network", "transfer failed")
+      end
+      if status and status ~= 200 and status ~= 206 then
+        -- A 4xx is an answer, not a hiccup: 3 retries of a 403 waste 8 s and bury the one number a
+        -- support log needed. 408/429 and every 5xx stay retryable.
+        local terminal = status >= 400 and status < 500 and status ~= 408 and status ~= 429
+        return onDone(false, { name = target, status = status, terminal = terminal },
+          terminal and "http" or "network", "status " .. status)
+      end
+      if expected and event.total and event.total ~= expected then
         return onDone(false, { name = target }, "network", "transfer incomplete")
       end
       paths.mkdir(target:match("^(.*)/[^/]+$") or "")

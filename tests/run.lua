@@ -55,6 +55,7 @@ local specs = {
   "tests.fsm_spec",
   "tests.bt_spec",
   "tests.providers_spec",
+  "tests.remote_spec",
   "tests.viewer_spec",
   "tests.config_spec",
 }
