@@ -342,11 +342,22 @@ Scripts/journey_publish.py --check
 export JOURNEY_RCLONE_REMOTE=r2 JOURNEY_R2_BUCKET=journey-media-stage
 Scripts/journey_publish.py --upload
 
-# 3. stage でアプリを動かす
+# 3. T-7.6 が実行時に発行するまでの暫定: ジャーニーごとの静的トークン
+Scripts/stage_token.py --id <journey-id> --secret-from .env.stage
+Scripts/stage_token.py --check --secret-from .env.stage
+
+# 4. stage でアプリを動かす
 #    Solar2D/main.lua: env.target = "stage"   →  kwik run .
 ```
 
 stage を通さずに本番へ出たジャーニーは、実機に一度も取得されていません。
+
+`devTokens` のキーは**バケットパス上の id**（`2026-12-05`）で、アプリがローカルに持つ名前空間付き
+キー（`cloud__en__2026-12-05`）ではありません。Worker はトークンの `sub` をパスのその部分と比較し、
+`downloader.lua` はカタログのパスからそれを取り出します。2026-12-05 の実測: `target=stage`、
+`catalog=fetched sets=2 journeys=2`、続いて `meta 839 B / html 1054 B / mp4 17071 B` がすべて
+`verified=true` で `fsm … → complete`（`docs/KNOWN-ISSUES.md` §28、証拠画像
+`docs/evidence/journey-store/stage-archive-downloaded.png`）。
 
 ### 6.4 昇格チェックリスト
 

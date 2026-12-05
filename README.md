@@ -344,11 +344,22 @@ Scripts/journey_publish.py --check
 export JOURNEY_RCLONE_REMOTE=r2 JOURNEY_R2_BUCKET=journey-media-stage
 Scripts/journey_publish.py --upload
 
-# 3. app on stage
+# 3. one static media token per journey, until T-7.6 mints them at runtime
+Scripts/stage_token.py --id <journey-id> --secret-from .env.stage
+Scripts/stage_token.py --check --secret-from .env.stage
+
+# 4. app on stage
 #    Solar2D/main.lua: env.target = "stage"   →  kwik run .
 ```
 
 A journey that goes to prod without a stage pass has never been fetched by a device.
+
+`devTokens` is keyed by the id **in the bucket path** (`2026-12-05`), not the namespaced record key
+(`cloud__en__2026-12-05`): the Worker compares the token's `sub` to that path segment, and
+`downloader.lua` derives it from the catalog path. Measured loop, 2026-12-05 — `target=stage`,
+`catalog=fetched sets=2 journeys=2`, then `meta 839 B / html 1054 B / mp4 17071 B`, all
+`verified=true`, `fsm … → complete` (`docs/KNOWN-ISSUES.md` §28, evidence
+`docs/evidence/journey-store/stage-archive-downloaded.png`).
 
 ### 6.4 Promotion checklist
 

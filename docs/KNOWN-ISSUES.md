@@ -726,3 +726,28 @@ GET /v1/journeys/fixtures/en/2026-01-01/journey.mp4   403   (no ?t=)
 `SIGNING_SECRET` was **not** set at that point, which is the point of failing closed: without the
 key every media request is `403`, including a correctly addressed one. Setting it is the last step
 before the stage app can download.
+
+**The stage loop, end to end** (2026-12-05, same Worker, `SIGNING_SECRET` set, one static stage token
+per journey). A fixture published as `cloud/en/2026-12-05`, uploaded to `journey-media-stage`, and
+downloaded by the app with `env.target = "stage"`:
+
+```
+boot              target=stage provider=polar mediaToken=true
+catalog=fetched   sets=2 journeys=2
+fetch start       id=cloud__en__2026-12-05 role=meta  url=…/journeys/cloud/en/2026-12-05/meta.json
+dl phase=ended    status=200 transferred=839
+commit            role=meta  bytes=839    verified=true
+commit            role=html  bytes=1054   verified=true
+commit            role=mp4   bytes=17071  verified=true   progress=100%
+fsm               verifying --ok--> complete
+thumb             id=cloud__en__2026-12-05 ok
+```
+
+No `403`, so the client attached `?t=` — the logged URL is the one *before* the token is appended
+(`remote.with_token` adds it at transfer time), which is also why the log never leaks it. Screenshot:
+`docs/evidence/journey-store/stage-archive-downloaded.png`.
+
+The token is per journey because the Worker compares `sub` to the id in the path: `stage.lua` carries
+a `devTokens` table keyed by the **path** id (`2026-12-05`), not the namespaced record key
+(`cloud__en__2026-12-05`) the app stores locally — `downloader.lua` derives the former from the
+catalog path, and `tests/config_spec.lua` pins that distinction.
