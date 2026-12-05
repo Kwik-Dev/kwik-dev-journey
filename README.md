@@ -22,25 +22,14 @@ closed: no media token, no file.
 
 ## Why an app, and not only a web app
 
-A journey is already a web page — a self-contained HTML report — and a video of that page being
-read. Nothing here needs a native renderer to *show* one; a browser does that. The app exists for
-the two things a browser will not do for this product: it sells the archive, and it keeps it.
+YouTube is the mirror image: there the product is streaming and the download button is a
+convenience. Here the download *is* the product. A journey is bought inside the app — the App
+Store's in-app purchase, not a checkout in a browser — and from then on it lives on the device:
+34 MB of video and its report that open on a plane, with the network off. A browser can stream the
+same files, but it cannot sell them under the store's rules and it never promises to keep them.
 
-Selling decides the shape. On iOS a paid archive has to be bought through the App Store, and the
-payment service that works for a desktop build cannot be used inside a store listing. That is not a
-preference, it is the rule the store enforces, and it makes the app the only place the archive can
-be sold to the people who carry the device.
-
-Keeping is the other half. A journey is 34 MB of video behind a small report, and the promise is
-that once it is yours it opens on a plane: the app verifies the bytes, records them in `index.json`
-and plays from local disk. A browser tab can stream the same file; it cannot hold it.
-
-So the split is deliberate, and it is a delivery decision rather than a rendering one. The API is
-plain HTTP and the journeys are plain files because a web viewer is a sibling deliverable that
-shares them — [`docs/JOURNEY-STORE-DESIGN.md`](docs/JOURNEY-STORE-DESIGN.md) §20 keeps the media
-token in the query string, `Range` on media and `private, no-store` on tokenised bytes precisely so
-a browser can consume the same endpoints later. What the Solar2D client adds is the part a page
-cannot: a purchase, a library, and a player that works with the network off.
+That is the whole argument: the purchase pays for it, the local copy keeps it. The web viewer is a
+sibling that shares the same API — `docs/JOURNEY-STORE-DESIGN.md` §20 — not a second product.
 
 ---
 
