@@ -27,6 +27,7 @@ package.path = resourcePath .. "/lua_modules/?.lua;" .. resourcePath .. "/lua_mo
 do
   local loaders = package.loaders or package.searchers
   if loaders then
+    local traced = 0   -- the first failures are the ones worth a log line; see below
     loaders[#loaders + 1] = function(name)
       if type(name) ~= "string" or #name > 80 or name:find("^lua_modules%.") then
         return "\n\tno fallback"
@@ -35,6 +36,13 @@ do
         return "\n\tno fallback for " .. name
       end
       local ok, module = pcall(require, "lua_modules." .. name)
+      -- A device has no console until something is printed, and this loader only ever runs there, so
+      -- the first 20 attempts are traced: that is enough to tell "the prefix works" from "the archive
+      -- has a different name" from a support log, without flooding it.
+      if traced < 20 then
+        traced = traced + 1
+        print(string.format("[require] %s -> %s", name, ok and "ok" or "missing"))
+      end
       if ok and module ~= nil then
         return function() return module end
       end
