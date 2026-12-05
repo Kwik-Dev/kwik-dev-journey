@@ -84,10 +84,12 @@ def requires() -> set[str]:
 def resolve(name: str, packed: set[str]) -> str | None:
     candidates = [
         f"{name}.lu",                                             # the archive's own name
+        # the vendored, patched copies the app actually loads (see custom/journey.lua): lua_modules
+        # also has nanostores, but it is upstream and unpatched
+        f"custom.journey.vendor.{name}.lu",
+        f"custom.journey.vendor.nanostores.{name}.lu",
         f"lua_modules.{name}.lu",                                 # env.lua's loader
         f"lua_modules.{name.split('.')[0]}.{name.split('.')[-1]}.lu",
-        f"custom.journey.vendor.{name}.lu",                       # the vendor loader
-        f"custom.journey.vendor.nanostores.{name}.lu",
         # names the plugin rewrites into its own namespace land here
         f"lua_modules.kwiksher.kwik.{name}.lu",
     ]

@@ -20,6 +20,16 @@
 -- `nanostores` at load time, which is what makes this a module-scope concern rather than part of
 -- `boot()` (it used to live there, and arrived one require too late).
 --
+-- There are two copies of the library on disk and only one of them is ours:
+--   Solar2D/lua_modules/nanostores/          installed by `kwik install`, gitignored, upstream
+--   Solar2D/custom/journey/vendor/nanostores  this repository, committed, and PATCHED (KNOWN-ISSUES
+--                                             §16: upstream's create-store prints with pairs(init)
+--                                             and calls init(_G) unconditionally, so a store made from
+--                                             a plain table died on the first listen)
+-- The entry below prepends the vendored tree so the Simulator loads the patched copy; the mapping
+-- here keeps a device build on the same copy. Pointing at lua_modules would silently run unpatched
+-- code inside the patched entry module.
+--
 -- In the Simulator the vendored tree resolves through package.path. A device build has no .lua files
 -- at all — every script is packed into resource.corona-archive under its flattened name — so
 -- `require("nanostores")` asks the archive for nanostores.lu while the file is
