@@ -4,6 +4,45 @@ local lfs = require("lfs")
 -- Get the correct resource directory path
 local resourcePath = system.pathForFile("", system.ResourceDirectory)
 package.path = resourcePath .. "/lua_modules/?.lua;" .. resourcePath .. "/lua_modules/?/?.lua;"..package.path
+
+-- Device builds do not ship `lua_modules/`: the packager compiles every script and flattens its path
+-- into the file name, so `lua_modules/kwiksher/kwik.lua` becomes `lua_modules.kwiksher.kwik.lu`
+-- (CompileScriptsInDirectory, then Archive::ResourceLoader looks a require name up as `<name>.lu`).
+-- The two package.path entries above only find the *source* layout, and a bundle has no .lua at all,
+-- so `require("kwiksher.kwik")` fails there with "module 'kwiksher.kwik' not found" while the same
+-- code runs in the Simulator.
+--
+-- Appended LAST, so it runs only after every normal loader has failed — on the Simulator it never
+-- fires. It loads the file itself instead of calling `require` again: the Kwik plugin installs a
+-- loader that rewrites `custom.journey` into `kwiksher.kwik.custom.journey`, so a fallback that
+-- called require would be rewritten again, and again, for ever (measured: 74 000 iterations in 10 s).
+do
+  local loaders = package.loaders or package.searchers
+  local base = resourcePath
+  -- `system.pathForFile` logs a WARNING for every miss, and a failed require probes this loader for
+  -- every module it cannot find; `io.open` answers the same question silently.
+  local function readable(path)
+    local handle = io.open(path, "rb")
+    if handle then handle:close() return true end
+    return false
+  end
+  local function try(relative)
+    local path = base .. "/" .. relative
+    if not readable(path) then return nil end
+    local chunk, err = loadfile(path)
+    if chunk then return chunk end
+    return "\n\t" .. tostring(err)
+  end
+  if loaders then
+    loaders[#loaders + 1] = function(name)
+      if name:find("^lua_modules%.") then return "\n\tno further fallback" end
+      -- the flattened compiled module: lua_modules/kwiksher/kwik.lua -> lua_modules.kwiksher.kwik.lu
+      return try("lua_modules." .. name .. ".lu")
+        or try("lua_modules/" .. name .. ".lu")   -- and the unflattened layout, if a packager keeps it
+        or ("\n\tno lua_modules." .. name)
+    end
+  end
+end
 -- print("Resource path:", resourcePath)
 -- print("Package path:", package.path)
 -- print("Trying to require kwiksher.kwik...")

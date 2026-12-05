@@ -474,6 +474,8 @@ env.target = "prod"             -- テスト中は "stage"
 | 症状 | 原因 / 対処 |
 | --- | --- |
 | `kwik: . is not a kwik project` | `.kwik/project.json` が無い。親ディレクトリで `kwik new <dir> --force`（§2） |
+| デバイスビルドが `resources/template/pageX.lua` で止まる | プラグインが Mustache テンプレートを `*.lua` として同梱しています。`Scripts/device_build.sh prepare` を実行（§7、`KNOWN-ISSUES` §30） |
+| iPad で `module 'kwiksher.kwik' not found` | 原因は 2 つ。中断したビルドは **Lua を一切含みません**。成功したビルドでもモジュール名は `lua_modules.kwiksher.kwik.lu` に平坦化されます。`env.lua` に最後の手段のローダーがありますが、まず `.app` に `.lu` があるか確認してください（`KNOWN-ISSUES` §31） |
 | `latest` が真っ白でエラーも出ない | ページキャッシュから戻ったページでレイヤーの `create` が再実行されない（`KNOWN-ISSUES` §22）。`custom/journey/native_dir.lua` で修正済み。古いビルドでないか確認 |
 | 動画/レポートがずれた位置に描かれる | ネイティブビューは中心指定で、生成後のリサイズ不可（`KNOWN-ISSUES` §19, §23）。回転は再レイアウトではなく再生成 |
 | ビューアの背後にページが見える | 背景は**セーフエリア**全体を覆う必要があり、ビューア表示中はページ側のチップ行を隠す（`JOURNEY-STORE-UI.md` §4.0、`KNOWN-ISSUES` §26） |

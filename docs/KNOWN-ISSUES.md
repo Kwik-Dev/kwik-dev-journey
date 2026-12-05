@@ -849,3 +849,47 @@ this Solar2D's Lua 5.1 loads).
 
 **The real fix** belongs upstream, in one of two places: let `CompileScriptsInDirectory` honour
 `excludeFiles`, or ship the templates as `*.lua.tmpl` in the plugin release.
+
+---
+
+## 31. A device bundle ships *flattened* modules, so `require("kwiksher.kwik")` cannot find itself — `worked around`
+
+**Symptom.** The app starts on an iPad and dies with `module 'kwiksher.kwik' not found`, while the same
+code runs in the Simulator.
+
+**Two causes, and the first one hides the second.**
+
+*1. The build that reached the iPad shipped no Lua at all.* A device build of this project left
+`~/Desktop/Kwik-Dev Journey.app` with 509 PNGs, 63 JSON files, 41 `.tmplt` — and **zero** `.lua` and
+**zero** `.lu`. That is what a build that aborted in `CompileScriptsInDirectory` (§30) leaves behind:
+the rsync copy step ran with its hardcoded `--exclude='**/*.lua'`, the compiler never produced a single
+`.lu`, and the app has nothing to run.
+
+*2. Even a successful build puts the plugin's modules where nothing looks.* The packager compiles each
+script and **flattens its directory into the file name** (`Rtt_PlatformAppPackager.cpp`,
+`CompileScriptsInDirectory`): `lua_modules/kwiksher/kwik.lua` becomes `lua_modules.kwiksher.kwik.lu` at
+the bundle root. The runtime's loader (`Archive::ResourceLoader`) resolves a require name as
+`<name>.lu`, and `env.lua`'s `package.path` only knows the *source* layout
+(`…/lua_modules/?.lua`). So `require("kwiksher.kwik")` asks for `kwiksher.kwik.lu` and
+`lua_modules/kwiksher/kwik.lu`; the file is `lua_modules.kwiksher.kwik.lu`. Confirmed in the log by the
+runtime's own probe:
+
+```
+WARNING: Cannot create path for resource file 'lua_modules/kwiksher.kwik.env.lu'.
+WARNING: Cannot create path for resource file 'lua_modules.kwiksher.kwik.env.lu'.
+```
+
+**Fix (2).** `Solar2D/env.lua` appends one loader at the *end* of the chain, so it is consulted only
+after every normal loader has failed (in the Simulator it never runs). It loads
+`lua_modules.<name>.lu` itself — and the unflattened `lua_modules/<name>.lu` in case a packager ever
+keeps the directories — with `loadfile`, probing with `io.open` because `system.pathForFile` logs a
+warning for every miss.
+
+It must **not** call `require` for the retry: the Kwik plugin installs its own loader that rewrites
+`custom.journey` into `kwiksher.kwik.custom.journey`, so a fallback built on `require` is rewritten
+again and again — measured, 74 578 iterations of a growing module name in ten seconds, and the app
+never opened a window.
+
+**Not verified on a device yet** — the iPad run that follows the next successful build is the test.
+If it still fails, the log line to look for is `module 'kwiksher.kwik' not found` versus a
+`no lua_modules.…` string, which says whether the flattened name is where this assumes.
