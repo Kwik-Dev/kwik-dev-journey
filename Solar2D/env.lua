@@ -1,3 +1,10 @@
+-- The Kwik plugin replaces `_G.require` with a wrapper that renames modules into its own namespace
+-- (`custom.journey` -> `kwiksher.kwik.custom.journey`, `lib.effect` -> `nanostores.lib.effect`). Every
+-- fallback below has to go *around* that wrapper, and this file runs before the plugin loads, so the
+-- genuine function is still reachable here.
+local rawRequire = require
+_G.rawRequire = rawRequire
+
 local M = {}
 local lfs = require("lfs")
 
@@ -39,13 +46,18 @@ do
       if name:find("kwiksher%.", 1, true) then
         return "\n\tno fallback for " .. name
       end
-      local ok, module = pcall(require, "lua_modules." .. name)
-      -- A device has no console until something is printed, and this loader only ever runs there, so
-      -- the first 20 attempts are traced: that is enough to tell "the prefix works" from "the archive
-      -- has a different name" from a support log, without flooding it.
+      -- the app's own copy of the library answers for `nanostores.*`: see the vendor loader in
+      -- custom/journey.lua. Two copies in one process would be two stores with two states.
+      if name == "nanostores" or name:find("^nanostores%.") then
+        return "\n\tdeferred to the vendor loader"
+      end
+      local ok, module = pcall(rawRequire, "lua_modules." .. name)
+      -- stderr, not print: print is buffered and the app dies before the buffer flushes, so a support
+      -- log lost every diagnostic this loader wrote.
       if traced < 20 then
         traced = traced + 1
-        print(string.format("[require] %s -> %s", name, ok and "ok" or "missing"))
+        io.stderr:write(string.format("[require] %s -> %s%s\n", name, ok and "ok" or "missing",
+          ok and "" or (": " .. tostring(module))))
       end
       if ok and module ~= nil then
         return function() return module end

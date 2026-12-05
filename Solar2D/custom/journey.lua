@@ -47,10 +47,11 @@ if system.getInfo("environment") ~= "simulator" then
       else
         return "\n\tno vendor fallback for " .. name
       end
-      local ok, module = pcall(require, packed)
+      local ok, module = pcall(rawRequire or require, packed)
       if traced < 20 then
         traced = traced + 1
-        print(string.format("[vendor] %s -> %s", name, ok and "ok" or "missing"))
+        io.stderr:write(string.format("[vendor] %s -> %s%s\n", name, ok and "ok" or "missing",
+          ok and "" or (": " .. tostring(module))))
       end
       if ok and module ~= nil then return function() return module end end
       return "\n\tno packed " .. packed
