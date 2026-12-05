@@ -214,7 +214,7 @@ out/v1/thumbs/<set>/<lang>/<id>.jpg         ← journeys/ の外にある公開�
 Scripts/journey_publish.py --check                       # ツリー内の全ジャーニーを検証
 Scripts/journey_publish.py --src out/2026-12-01 --date 2026-12-01 \
     --set cloud --abbr CS --set-title "Cloud sandbox" \
-    --base-url https://journeys.kwiksher.com/v1          # ← アプリが叩くホスト
+    --base-url https://journey-api.kwiksher.workers.dev/v1   # ← アプリが叩くホスト
 ```
 
 **`--base-url` はターゲットごとに変わります。** dev のベース URL で本番ツリーを出すと、全端末が
@@ -248,15 +248,15 @@ Scripts/journey_publish.py --upload              # --check が失敗すると実
 運用向けの要約です。
 
 ```
-端末 ── https ──► journeys.kwiksher.com   (stage: journeys.stage.kwiksher.com)
-                        │  カスタムドメイン → Worker  (AD-16)
+端末 ── https ──► journey-api.kwiksher.workers.dev   (stage: journey-api-stage.…)
+                        │  workers.dev を使用: kwiksher.com は Cloudflare のゾーンではない（AD-16 / OQ-9）
                         ▼
                    Worker journey-api  ── R2 バインディング ──►  bucket journey-media（非公開）
                         │                                     bucket journey-media-stage
                         │  /v1/catalog        公開, ETag + 304
                         │  /v1/thumbs/…      公開, キャッシュ可
                         │  /v1/journeys/…    ?t= 必須、無ければ 403。HEAD と Range 対応
-                        └  /v1/entitlement/…  メディアトークンを発行
+                        └  /v1/entitlement/…  メディアトークンを発行（未実装）
 ```
 
 バケットに**公開 URL はありません**。`r2.dev` も公開バケット用ドメインも使いません。Worker は
@@ -268,18 +268,23 @@ Scripts/journey_publish.py --upload              # --check が失敗すると実
 | --- | --- | --- |
 | R2 バケット | `journey-media-stage` | `journey-media` |
 | 公開アクセス | **無効**（`r2.dev` を切る、バケットにカスタムドメインを付けない） | **無効** |
-| Worker | `journey-api`、env `stage` | `journey-api`、既定 env（`[env.production]` を使うならそれ） |
-| カスタムドメイン | `journeys.stage.kwiksher.com` | `journeys.kwiksher.com` |
-| アプリの API ベース | `https://journeys.stage.kwiksher.com/v1` | `https://journeys.kwiksher.com/v1` |
-| `*.workers.dev` | フォールバックのみ（`OQ-9`） | フォールバックのみ。出荷時の `apiBase` にはしない |
+| Worker | `journey-api-stage`（`wrangler deploy --env stage`） | `journey-api`（既定 env） |
+| ホスト | `https://journey-api-stage.kwiksher.workers.dev` | `https://journey-api.kwiksher.workers.dev` |
+| アプリの API ベース | `https://journey-api-stage.kwiksher.workers.dev/v1` | `https://journey-api.kwiksher.workers.dev/v1` |
+| カスタムドメイン | **不可** — `kwiksher.com` は Cloudflare のゾーンではない | 同左 |
 
-ホスト名はアプリの契約の一部です。`apiBase` はバイナリに同梱されるため、カスタムドメインであれば
-アプリのリリースなしにバックエンドを付け替えられます。
+このアカウントにはゾーンが無いため、`journeys.kwiksher.com` を Worker のカスタムドメインには
+できません（`OQ-9`、2026-12-05 に計測）。両ターゲットとも `*.workers.dev` で配信します。無料で TLS も
+付き、DNS も不要ですが、`apiBase` はバイナリに同梱されるため「リリースなしでバックエンドを付け替える」
+という `AD-16` の利点は失われます。`journeys.kwiksher.com` だけを独自ゾーンとして Cloudflare に
+移すのが upgrade path で、公開前に行う方がはるかに安く済みます。
 
 ### 6.2 Worker（Phase 7 で実装予定）
 
-契約は `Server/journey-api/README.md` にあり、`wrangler.toml` はまだ存在しません。環境の分離は
-dotenv ファイルではなく wrangler の environment で行います。
+`Server/journey-api/{wrangler.toml,src/index.ts,tests/}` として実装済みで、stage にはデプロイ済みです
+（Miniflare の実際の R2 バインディングに対するテスト 13 件）。未実装は entitlement エンドポイント
+（`T-7.6`）とレート制限（`T-7.4`）です。環境の分離は dotenv ファイルではなく wrangler の
+environment で行います。
 
 ```toml
 # Server/journey-api/wrangler.toml
@@ -295,6 +300,8 @@ binding = "BUCKET"
 bucket_name = "journey-media-stage"
 ```
 
+`routes` ブロックはありません。`custom_domain` にはゾーンが必要で、それが無いためです。
+
 | 変数 | 種別 | dev | stage | 本番 |
 | --- | --- | --- | --- | --- |
 | `ALLOW_OPEN_MEDIA` | var | `"true"`（ローカル計測のみ） | なし | なし |
@@ -307,8 +314,9 @@ bucket_name = "journey-media-stage"
 
 ```bash
 cd Server/journey-api
+npm install && npm test                             # ルートのテスト 13 件。アカウント不要
 wrangler secret put SIGNING_SECRET --env stage      # wrangler.toml にもアプリにも書かない
-wrangler deploy --env stage
+wrangler deploy --env stage                         # workers.dev のホストと version id を表示
 wrangler dev --local --port 8787                    # .dev.vars（gitignore）を読む
 ```
 
@@ -327,7 +335,7 @@ npx wrangler dev --local --port 8787
 ```bash
 # 1. stage ホスト向けのツリー
 Scripts/journey_publish.py --src out/2026-12-01 --set cloud --abbr CS \
-    --base-url https://journeys.stage.kwiksher.com/v1
+    --base-url https://journey-api-stage.kwiksher.workers.dev/v1
 Scripts/journey_publish.py --check
 
 # 2. stage バケットへアップロード

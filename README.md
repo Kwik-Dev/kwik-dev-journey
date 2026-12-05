@@ -217,7 +217,7 @@ out/v1/thumbs/<set>/<lang>/<id>.jpg         ← public shop window, outside jour
 Scripts/journey_publish.py --check                       # validate every journey in the tree
 Scripts/journey_publish.py --src out/2026-12-01 --date 2026-12-01 \
     --set cloud --abbr CS --set-title "Cloud sandbox" \
-    --base-url https://journeys.kwiksher.com/v1          # ← the host the app will call
+    --base-url https://journey-api.kwiksher.workers.dev/v1   # ← the host the app will call
 ```
 
 **`--base-url` is per target.** A prod tree published with the dev base URL sends every device to
@@ -250,15 +250,15 @@ Three targets, one code path — `docs/JOURNEY-STORE-ENVIRONMENTS.md` is the aut
 operational summary.
 
 ```
-device ── https ──► journeys.kwiksher.com   (stage: journeys.stage.kwiksher.com)
-                        │  custom domain → Worker  (AD-16)
+device ── https ──► journey-api.kwiksher.workers.dev        (stage: journey-api-stage.…)
+                        │  workers.dev: kwiksher.com is not a Cloudflare zone (AD-16 / OQ-9)
                         ▼
                    Worker journey-api  ── R2 binding ──►  bucket journey-media (private)
                         │                                   bucket journey-media-stage
                         │  /v1/catalog        public, ETag + 304
                         │  /v1/thumbs/…      public, cacheable
                         │  /v1/journeys/…    ?t= required, else 403; HEAD + Range
-                        └  /v1/entitlement/…  mints the media token
+                        └  /v1/entitlement/…  mints the media token   (not built yet)
 ```
 
 The bucket has **no public URL** — not `r2.dev`, not a public-bucket domain. The Worker reaches it
@@ -270,18 +270,23 @@ through a binding, so there is no key to leak, and the media rule fails closed.
 | --- | --- | --- |
 | R2 bucket | `journey-media-stage` | `journey-media` |
 | public access | **off** (`r2.dev` disabled, no custom domain on the bucket) | **off** |
-| Worker | `journey-api`, env `stage` | `journey-api`, default env (`[env.production]` if you use one) |
-| custom domain | `journeys.stage.kwiksher.com` | `journeys.kwiksher.com` |
-| API base in the app | `https://journeys.stage.kwiksher.com/v1` | `https://journeys.kwiksher.com/v1` |
-| `*.workers.dev` | fallback only (`OQ-9`) | fallback only — never the shipped `apiBase` |
+| Worker | `journey-api-stage` (`wrangler deploy --env stage`) | `journey-api` (default env) |
+| host | `https://journey-api-stage.kwiksher.workers.dev` | `https://journey-api.kwiksher.workers.dev` |
+| API base in the app | `https://journey-api-stage.kwiksher.workers.dev/v1` | `https://journey-api.kwiksher.workers.dev/v1` |
+| custom domain | **not available** — `kwiksher.com` is not a Cloudflare zone | same |
 
-The hostname is part of the app's contract: `apiBase` ships inside the binary, so a custom domain is
-what lets you re-point the backend later without an App Store release.
+The account has no zones, so `journeys.kwiksher.com` cannot be a Worker custom domain (`OQ-9`,
+measured 2026-12-05). Both targets ship on `*.workers.dev`, which is free, TLS-terminated and needs
+no DNS — but it removes the "re-point the backend without a release" argument of `AD-16`, because
+`apiBase` is baked into the binary. Moving just `journeys.kwiksher.com` to Cloudflare as its own
+zone is the upgrade path; doing it before a public launch is much cheaper than after.
 
 ### 6.2 The Worker (to be written — Phase 7)
 
-`Server/journey-api/README.md` is the contract it has to satisfy; `wrangler.toml` does not exist yet.
-The environment split is wrangler environments, not dotenv files:
+It is written and deployed for stage: `Server/journey-api/{wrangler.toml,src/index.ts,tests/}`, 13
+tests against a real Miniflare R2 binding. What is still missing there is the entitlement endpoint
+(`T-7.6`) and rate limits (`T-7.4`). The environment split is wrangler environments, not dotenv
+files:
 
 ```toml
 # Server/journey-api/wrangler.toml
@@ -297,6 +302,8 @@ binding = "BUCKET"
 bucket_name = "journey-media-stage"
 ```
 
+No `routes` block: a `custom_domain` entry needs the zone, and there is none.
+
 | variable | kind | dev | stage | prod |
 | --- | --- | --- | --- | --- |
 | `ALLOW_OPEN_MEDIA` | var | `"true"` (local harness only) | absent | absent |
@@ -309,8 +316,9 @@ bucket_name = "journey-media-stage"
 
 ```bash
 cd Server/journey-api
+npm install && npm test                             # 13 routes tests, no account needed
 wrangler secret put SIGNING_SECRET --env stage      # never in wrangler.toml, never in the app
-wrangler deploy --env stage
+wrangler deploy --env stage                         # prints the workers.dev host + version id
 wrangler dev --local --port 8787                    # reads .dev.vars (gitignored)
 ```
 
@@ -329,7 +337,7 @@ npx wrangler dev --local --port 8787
 ```bash
 # 1. tree, for the stage host
 Scripts/journey_publish.py --src out/2026-12-01 --set cloud --abbr CS \
-    --base-url https://journeys.stage.kwiksher.com/v1
+    --base-url https://journey-api-stage.kwiksher.workers.dev/v1
 Scripts/journey_publish.py --check
 
 # 2. upload to the stage bucket

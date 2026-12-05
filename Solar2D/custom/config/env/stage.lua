@@ -5,12 +5,16 @@
 -- Stage is a full Cloudflare deployment with its OWN R2 bucket and its OWN Worker env,
 -- so a bad publish never touches production content:
 --   r2 bucket  journey-media-stage
---   worker     journey-api  ([env.stage] in Server/journey-api/wrangler.toml)
+--   worker     journey-api-stage  ([env.stage] in Server/journey-api/wrangler.toml)
 --   polar      sandbox (sandbox-api.polar.sh)
+--
+-- The host is a workers.dev subdomain, not journeys.stage.kwiksher.com: kwiksher.com is not a
+-- Cloudflare zone, so no Worker custom domain exists (AD-16 / OQ-9). `wrangler deploy --env stage`
+-- prints the host it deployed to.
 return {
   name = "stage",
 
-  apiBase = "https://journeys.stage.kwiksher.com/v1",
+  apiBase = "https://journey-api-stage.kwiksher.workers.dev/v1",
   allowInsecureHttp = false,
 
   -- Media is token-gated here exactly as it is in production. The Worker fails closed

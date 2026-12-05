@@ -1,0 +1,6 @@
+# Copy to `.dev.vars` (gitignored) for `wrangler dev --local` only.
+#
+# ALLOW_OPEN_MEDIA turns the media token check OFF. It exists so the local harness can seed a
+# bucket and watch the app download without minting tokens; it must never appear on stage or
+# production (R-50 — media fails closed).
+ALLOW_OPEN_MEDIA=true

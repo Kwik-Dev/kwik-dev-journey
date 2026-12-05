@@ -676,3 +676,53 @@ The transport's own rules — one `enterFrame` listener, `totalTime == 0` until 
 suppressed while the finger is down, no listener left after `close` — are asserted headlessly in
 `tests/viewer_spec.lua` (`lua tests/run.lua`), because the Simulator delivers no synthetic taps
 (`§19`) and a screenshot cannot count listeners.
+
+---
+
+## 28. `kwiksher.com` is not a Cloudflare zone, so the Worker has no custom domain — `worked around`
+
+**Symptom.** `AD-16` ships a custom domain (`journeys.kwiksher.com`, stage on
+`journeys.stage.kwiksher.com`) as part of the app's contract. Asking wrangler to create one fails,
+because a Worker custom domain needs the **zone** in the same account.
+
+**Measured** (2026-12-05, the account wrangler is logged into):
+
+```
+zones in the account          : (none)
+workers.dev subdomain         : kwiksher
+buckets                       : journey-media, journey-media-stage
+```
+
+DNS for `kwiksher.com` lives with the site, not on Cloudflare, so *no* hostname under it can be a
+Worker route today — the stage subdomain is not a special case.
+
+**What was done.** `OQ-9`'s fallback, explicitly: both targets ship on `*.workers.dev`, and
+`custom/config/env/{stage,prod}.lua` name those hosts:
+
+```
+stage       https://journey-api-stage.kwiksher.workers.dev/v1
+production  https://journey-api.kwiksher.workers.dev/v1
+```
+
+`Server/journey-api` therefore has no `routes` block. The cost is real and should be a decision, not
+an accident: `apiBase` is baked into the binary, so moving to a custom domain later is an app
+release, which is the one thing `AD-16` existed to avoid.
+
+**Upgrade path, if the host should become a domain.** Add `journeys.kwiksher.com` as its own zone in
+Cloudflare and delegate it at the DNS host with NS records for `journeys`; the rest of `kwiksher.com`
+never moves. Then `journeys.kwiksher.com` (and `stage.journeys.kwiksher.com`) are ordinary custom
+domains and `routes` can be added to `wrangler.toml`.
+
+**Deployed stage, same day** — `journey-api-stage`, version `794db940`, with the
+`fixtures/en/2026-01-01` journey in `journey-media-stage`:
+
+```
+GET /v1/catalog                                 200  etag: "b38fae44…"  cache-control: no-cache
+GET /v1/catalog  (If-None-Match: that etag)    304
+GET /v1/thumbs/fixtures/en/2026-01-01.jpg      200  image/jpeg
+GET /v1/journeys/fixtures/en/2026-01-01/journey.mp4   403   (no ?t=)
+```
+
+`SIGNING_SECRET` was **not** set at that point, which is the point of failing closed: without the
+key every media request is `403`, including a correctly addressed one. Setting it is the last step
+before the stage app can download.

@@ -8,6 +8,11 @@ out/
 
 # wrangler local secrets and any copied rclone config (see JOURNEY-STORE-DESIGN.md §12.1)
 .dev.vars
+
+# the Worker's own toolchain (Server/journey-api), and wrangler's cache wherever it lands
+.wrangler/
+Server/journey-api/node_modules/
+Server/journey-api/.wrangler/
 rclone.conf
 
 # editor-rendered previews of the journey-store docs (generated, drift from the .md)

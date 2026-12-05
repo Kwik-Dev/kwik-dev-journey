@@ -1,0 +1,23 @@
+# journey-api — the Cloudflare side of the Journey Store (T-7.1, T-7.2)
+#
+# The bucket has NO public URL: no r2.dev subdomain, no custom domain on the bucket. The Worker
+# reaches it through the binding below, which is why there is no key to leak (R-50).
+#
+# The app talks to this Worker on its workers.dev host, because kwiksher.com is not a Cloudflare
+# zone (AD-16 / OQ-9): production is journey-api.kwiksher.workers.dev, stage is
+# journey-api-stage.kwiksher.workers.dev. `wrangler deploy` prints the URL it deployed to.
+
+name = "journey-api"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+observability = { enabled = true }
+
+# production: the default environment, bucket journey-media
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "journey-media"
+
+[env.stage]
+[[env.stage.r2_buckets]]
+binding = "BUCKET"
+bucket_name = "journey-media-stage"

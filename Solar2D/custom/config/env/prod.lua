@@ -2,13 +2,17 @@
 --
 -- NO SECRETS (N-13). Selected by `env.target = "prod"` (default for env.mode == "production").
 --
--- Cloudflare: bucket journey-media, Worker journey-api ([env.production] or the default env),
--- Polar live (api.polar.sh). Nothing here may be flipped for a test — a staging test belongs
--- in stage.lua.
+-- Cloudflare: bucket journey-media, Worker journey-api (the default env), Polar live
+-- (api.polar.sh). Nothing here may be flipped for a test — a staging test belongs in stage.lua.
+--
+-- The API base is a workers.dev subdomain, not journeys.kwiksher.com: kwiksher.com is not a
+-- Cloudflare zone, so a Worker custom domain is not available (AD-16 / OQ-9). That makes the host
+-- part of the shipped binary with no DNS to re-point, so changing it later costs an app release;
+-- moving kwiksher.com (or just a `journeys` subdomain zone) to Cloudflare is the upgrade path.
 return {
   name = "prod",
 
-  apiBase = "https://journeys.kwiksher.com/v1",
+  apiBase = "https://journey-api.kwiksher.workers.dev/v1",
   allowInsecureHttp = false,
   mediaToken = true,
 

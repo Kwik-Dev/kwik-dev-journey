@@ -1,0 +1,20 @@
+{
+  "name": "journey-api",
+  "private": true,
+  "type": "module",
+  "description": "The Cloudflare side of the Journey Store: catalog, thumbs and token-gated media from R2 (T-7.1, T-7.2).",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "deploy:stage": "wrangler deploy --env stage",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.8.19",
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "typescript": "^5.7.2",
+    "vitest": "~3.0.9",
+    "wrangler": "^4.171.0"
+  }
+}
