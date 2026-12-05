@@ -56,6 +56,7 @@ local specs = {
   "tests.bt_spec",
   "tests.providers_spec",
   "tests.viewer_spec",
+  "tests.config_spec",
 }
 
 for _, name in ipairs(specs) do

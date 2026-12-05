@@ -7,6 +7,10 @@ Solar2D/models
 out/
 
 # wrangler local secrets and any copied rclone config (see JOURNEY-STORE-DESIGN.md §12.1)
+# dotenv files: the publisher's rclone config and the Worker's signing key live here,
+# never in git
+.env*
+!.env.example
 .dev.vars
 
 # the Worker's own toolchain (Server/journey-api), and wrangler's cache wherever it lands

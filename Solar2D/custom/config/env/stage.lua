@@ -21,6 +21,18 @@ return {
   -- (R-50); this flag only decides whether the client attaches the token.
   mediaToken = true,
 
+  -- STAGE-ONLY stopgap until T-7.6 mints tokens from a receipt. One static token per journey id —
+  -- the id as it appears in the bucket path (`journeys/<set>/<lang>/<id>/…`, i.e. `2026-01-01`), not
+  -- the namespaced record key (`fixtures__en__2026-01-01`). The Worker compares the token's `sub` to
+  -- that path segment, so one token unlocks exactly the journey it names. These are PUBLIC — they ship in this file — which is why `config.lua`
+  -- refuses `devToken`/`devTokens` on prod. Mint or refresh one with:
+  --
+  --   Scripts/stage_token.py --id <journey-id> --secret-from .env.stage
+  --
+  -- Signed with the stage Worker's SIGNING_SECRET, so rotating that secret invalidates every token
+  -- here (re-run the command), and an expired token needs a new build of the app.
+  devTokens = {},
+
   polarSandbox = true,           -- sandbox products, real webhook plumbing
   polarOrgId = "00000000-0000-0000-0000-000000000000",
 

@@ -83,6 +83,17 @@ function M.assertions(target)
   if target == "prod" and table_.polarSandbox then
     problems[#problems + 1] = "prod must not point at the Polar sandbox"
   end
+  -- A static media token is a universal key: extract it from the IPA/APK and every paid journey
+  -- downloads. Stage may carry one as a stopgap until T-7.6 mints tokens from a receipt; production
+  -- may not, and this is the assertion that makes the shortcut safe by construction.
+  if target == "prod" then
+    if table_.devToken then
+      problems[#problems + 1] = "prod must not ship a media token (devToken) — T-7.6 mints one"
+    end
+    if type(table_.devTokens) == "table" and next(table_.devTokens) ~= nil then
+      problems[#problems + 1] = "prod must not ship media tokens (devTokens) — T-7.6 mints one"
+    end
+  end
   return problems
 end
 
@@ -92,7 +103,7 @@ function M.load()
   local table_, err = M.table()
   if not table_ then error(err, 0) end
   local problems = M.assertions(target)
-  return {
+  local resolved = {
     target = target,
     targetTable = table_,
     problems = problems,
@@ -101,12 +112,25 @@ function M.load()
     limits = M.limits,
     logLevel = table_.logLevel or "info",
     mediaToken = table_.mediaToken == true,
-    token = table_.devToken,   -- dev lane only: public, expiring, and refused by a server that checks
+    -- Static tokens are the pre-T-7.6 mechanism: `devToken` (one token, the dev lane) and
+    -- `devTokens` (per journey id, stage). Both are public by construction — they live in a file
+    -- that ships — which is why `prod` refuses them above.
+    token = table_.devToken,
+    tokens = table_.devTokens or {},
     mockEntitled = table_.mockEntitled == true,
     verifyAll = table_.verifyAll == true,
     seedFixtureDir = table_.seedFixtureDir,
     catalogUrl = table_.apiBase .. "/catalog",
   }
+
+  --- The token for one journey, or nil when there is none.
+  -- The Worker compares the token's `sub` to the id in the path, so a single shipped token can only
+  -- unlock the one journey it names: `devTokens[id]` is the per-journey form.
+  function resolved.tokenFor(id)
+    return resolved.tokens[id] or resolved.token
+  end
+
+  return resolved
 end
 
 return M

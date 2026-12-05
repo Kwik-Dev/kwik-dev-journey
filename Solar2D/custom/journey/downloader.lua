@@ -194,6 +194,11 @@ function M._fetch(self, bb, entry, record, id)
     self:_finish(false, "timeout")
   end)
 
+  -- The Worker compares the token's `sub` to the id IN THE BUCKET PATH
+  -- (`journeys/<set>/<lang>/<id>/<file>`), which is the plain id — not the namespaced key this app
+  -- stores its records under (`fixtures__en__2026-01-01`). The catalog path is the authority for it.
+  local pathId = tostring(remoteFile.path):match("([^/]+)/[^/]+$") or id
+
   log("fetch start id=%s role=%s url=%s", id, role, tostring(url))
   local client = self:remoteClient()
   client:download({
@@ -205,7 +210,7 @@ function M._fetch(self, bb, entry, record, id)
     -- a bare name in the Application Support ROOT: network.download does not create the folder
     -- for a path, so staging happens beside index.json and the commit renames it into journeys/<id>/
     tempName = string.format("dl-%s-%s.part", tostring(id):gsub("[/\\:]", "_"), role),
-    token = cfg.mediaToken and cfg.token or nil,
+    token = cfg.mediaToken and cfg.tokenFor(pathId) or nil,
     bytes = remoteFile.bytes,
     etag = remoteFile.sha256,
     timeoutMs = limit,
