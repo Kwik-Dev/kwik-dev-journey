@@ -16,7 +16,7 @@ Solar2D + [Kwik 5](https://github.com/Kwik-Dev/kwik5-document) のアプリで�
 > **現状。** クライアント・パブリッシャー・開発サーバーは端から端まで動作し、Cloudflare の Worker も
 > 実装済みで **stage にデプロイ**されています（`journey-api-stage.kwiksher.workers.dev`、バケットは
 > `journey-media-stage`）。ルートは catalog・thumbs・トークン付きメディアの 3 つです。
-> その Worker でまだ作っていないもの（止めているものの大きい順）:
+> その Worker でまだ作っていないもの（主な要件順）:
 >
 > * **entitlement エンドポイント** — `POST /v1/entitlement/{polar,apple}` がライセンスキーや StoreKit
 >   の JWS から短命のメディアトークンを発行する（`T-7.6`, `T-8.1`）。現在のトークンは手作業で発行し、
@@ -33,7 +33,7 @@ Solar2D + [Kwik 5](https://github.com/Kwik-Dev/kwik5-document) のアプリで�
 > * **バケット設定** — 非公開バケットと `r2.dev` 無効はダッシュボード頼みで、何も検証していません
 >   （`R-50`）。
 >
-> 何が何を止めているかを含む一覧は
+> 未実装一覧は
 > [`Server/journey-api/README.md`](Server/journey-api/README.md#not-implemented-yet) にあります。
 > リリース計画の前に [`docs/JOURNEY-STORE-HANDOFF.md`](docs/JOURNEY-STORE-HANDOFF.md) を読んでください。
 
@@ -41,8 +41,8 @@ Solar2D + [Kwik 5](https://github.com/Kwik-Dev/kwik5-document) のアプリで�
 
 ## なぜ Web アプリではなくアプリなのか
 
-このリポジトリは**ショップのデモ**で、完成した店ではありません。売り物は無く、購入の経路——StoreKit は
-`iap_badger`、デスクトップ版は Polar——はつながってはいますが実証されていません。本当に動いているのは
+このリポジトリは**ショップのデモ**で、完成したアイテム課金のストア実装ではありません。売り物は無く、購入の
+経路——StoreKit は `iap_badger`、デスクトップ版は Polar——はつながってはいますが実証されていません。動いているのは
 それ以外の部分です。ジャーニーを選び、Cloudflare の staging バケットからダウンロードし、ネットワーク
 を切った状態で端末上で開く。デモの狙いはそこにあります。買ったジャーニーはストリームしたものと違う
 振る舞いをし、その違いがジャーニー・ストーリーのビジネスの形になります。YouTube はちょうど逆で、
@@ -50,7 +50,7 @@ Solar2D + [Kwik 5](https://github.com/Kwik-Dev/kwik5-document) のアプリで�
 対象になります。
 
 だからクライアントはアプリです。その取引が起き、ファイルが残るのはストアであり、Web ビューアは同じ
-API を共有する兄弟であって（`docs/JOURNEY-STORE-DESIGN.md` §20）、第二の製品ではありません。
+API を共有します（`docs/JOURNEY-STORE-DESIGN.md` §20）。
 
 ---
 
