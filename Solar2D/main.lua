@@ -19,7 +19,12 @@ env.restore = false
 -- env.journeyAutoViewerToggle = false
 -- env.journeyCapture = "archive.png"   -- save the page itself (no Simulator skin); native views are not captured
 env.mode = "production"      -- device-skin runs: no editor chrome (see KNOWN-ISSUES §20c)
-env.target = "dev"           -- …while keeping the local backend
+-- Where the app gets its catalog and media. One line, and it is the only thing a run changes:
+--   "dev"   → http://127.0.0.1:8088/v1      Scripts/journey_dev_server.py (local out/v1 tree)
+--   "stage" → journey-api-stage.kwiksher.workers.dev   R2 bucket journey-media-stage
+--   "prod"  → journey-api.kwiksher.workers.dev         R2 bucket journey-media (Worker not deployed yet)
+-- `dev` needs the dev server running, or every boot logs "network request failed: http://127.0.0.1".
+env.target = "stage"         -- …the deployed Worker, so the Simulator reads real Cloudflare media
 -- env.mode = "debug" -- need kawik5-plugin src from kwiksher's repo
 
 --
