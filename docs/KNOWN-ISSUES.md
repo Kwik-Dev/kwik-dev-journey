@@ -805,3 +805,47 @@ both rects, and `pageLayout` arms one FULL chip instead of two. `layers.rebind` 
 when a set switch lands on an HTML-only journey. Verified on the 590x960 skin: `latest` for the
 `journal` set renders *Daily journal · 2026-12-05* with one `FULL` chip, no video slot, 0 errors —
 evidence `docs/evidence/journey-store/journal-latest-html-only.png`.
+
+---
+
+## 30. A device build compiles every `.lua` in the project, `excludeFiles` or not — `worked around`
+
+**Symptom.** Build → iOS stops on the first file it cannot compile:
+
+```
+ERROR: Could not complete build because there were compile errors in Lua file:
+  …/Solar2D/lua_modules/kwiksher/resources/template/pageX.lua
+```
+
+`build.settings` already carried `excludeFiles { all = { "lua_modules/kwiksher/resources/template/*" } }`,
+which is why the failure looked like a bad pattern.
+
+**Cause.** It is not the pattern. `excludeFiles` is only turned into `rsync --exclude` flags by the
+copy script (`corona/platform/resources/iPhonePackageApp.lua`, `getCopyResourcesScript`), so it decides
+what lands in the bundle. The compile step is `CompileScriptsInDirectory` in
+`corona/platform/shared/Rtt_PlatformAppPackager.cpp`: it walks the project directory, compiles **every**
+`*.lua` it finds, and skips exactly one kind of entry — a name that starts with `.`:
+
+```c
+// Skip files/directories that start with a '.' period.
+if ('.' == filename[0]) { continue; }
+```
+
+The plugin ships two trees that should never be compiled: `kwiksher/resources/template/` (130 Mustache
+templates named `*.lua`, not valid Lua) and `kwiksher/kwik.bytecode.bak/` (387 files of Lua 5.1 bytecode
+named `*.lua` — loadable by this build's Lua 5.1, so not fatal, but dead weight). Both are install
+artifacts; nothing at runtime reads either. The `kwik` CLI reads `resources/template` at *authoring*
+time (`kwik page|layer|command add`), so it has to come back afterwards.
+
+**Workaround.** `Scripts/device_build.sh prepare|restore|status` renames both trees to dot-names
+(`resources/.template`, `.kwik.bytecode.bak`) — the one thing the compiler skips — and the two dot
+paths were added to `excludeFiles` so the hidden copies stay out of a live build's bundle. After a
+build, `Scripts/device_build.sh restore` (also needed before `kwik install`/`update`, which put the
+original names back anyway).
+
+Verified with `luac -p` over the tree: after `prepare`, no compiler-visible file in
+`Solar2D/` fails to compile (the two bytecode files `kwik.lua` / `metadata.lua` are 5.1 bytecode, which
+this Solar2D's Lua 5.1 loads).
+
+**The real fix** belongs upstream, in one of two places: let `CompileScriptsInDirectory` honour
+`excludeFiles`, or ship the templates as `*.lua.tmpl` in the plugin release.

@@ -455,6 +455,10 @@ Edit `Solar2D/custom/config/env/prod.lua` (public identifiers only, never a secr
 ```bash
 kwik icon check                 # sizes, the iOS no-alpha rule
 kwik icon install               # copy into Solar2D/ (Icons, launch, splash)
+
+Scripts/device_build.sh prepare # hide two plugin trees that are not Lua — the build compiles them
+                                # otherwise ... then press Build ... → restore afterwards
+Scripts/device_build.sh status
 ```
 
 Then in `Solar2D/`:

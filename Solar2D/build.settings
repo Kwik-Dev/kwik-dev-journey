@@ -146,7 +146,16 @@ settings = {
     },
     excludeFiles = {
         -- Exclude all files at all paths which end with "secret.txt"
-        all = {  "Icon*.png", "Images.xcassets", "Icon*.ico", "Icon*.icns", "*.vbs", "*.bat", "*.command", "copy_projects", "lua_modules/kwiksher/resources/template/*"},
+        -- NOTE: `excludeFiles` only filters what is COPIED into the bundle (the iOS packager turns it
+        -- into rsync --exclude flags). It does not stop the compiler, which walks the whole project
+        -- and compiles every *.lua. The plugin ships two trees that are not Lua (Mustache templates
+        -- and 5.1 bytecode, both named *.lua); Scripts/device_build.sh renames them to dot-names —
+        -- the only thing the compiler skips — before a device build, and these two entries keep the
+        -- hidden copies out of the bundle while they are hidden.
+        all = {  "Icon*.png", "Images.xcassets", "Icon*.ico", "Icon*.icns", "*.vbs", "*.bat", "*.command", "copy_projects",
+                 "lua_modules/kwiksher/resources/template/*",
+                 "lua_modules/kwiksher/resources/.template",
+                 "lua_modules/kwiksher/.kwik.bytecode.bak"},
         android = { "LaunchScreen.storyboardc" },
         win32 = { "LaunchScreen.storyboardc" },
     },

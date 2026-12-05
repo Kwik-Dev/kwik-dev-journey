@@ -429,6 +429,10 @@ stage を通さずに本番へ出たジャーニーは、実機に一度も取�
 ```bash
 kwik icon check                 # サイズと iOS の透過禁止規則
 kwik icon install               # Solar2D/ へコピー（アイコン、起動画面、スプラッシュ）
+
+Scripts/device_build.sh prepare # Lua ではないプラグインの 2 つのツリーを隠す（隠さないと
+                                # ビルドがそれらをコンパイルしようとして失敗します）→ ビルド → restore
+Scripts/device_build.sh status
 ```
 
 その後 `Solar2D/` で:
