@@ -13,10 +13,29 @@ Solar2D + [Kwik 5](https://github.com/Kwik-Dev/kwik5-document) のアプリで�
 - 購入判定: ストアビルドは `iap_badger`、直接ダウンロード版は Polar のライセンスキー。
 - このリポジトリはクライアントです。配信側は `Scripts/` と `Server/` にあります。
 
-> **現状。** アプリ・パブリッシャー・開発サーバーは動作します。Cloudflare の **Worker は未実装**
-> です（`Server/journey-api/` は契約文書でコードではありません。[`Phase 7`](docs/JOURNEY-STORE-PLAN.md)）。
-> ローカル開発とクライアント側は完成しています。リリース計画の前に
-> [`docs/JOURNEY-STORE-HANDOFF.md`](docs/JOURNEY-STORE-HANDOFF.md) を読んでください。
+> **現状。** クライアント・パブリッシャー・開発サーバーは端から端まで動作し、Cloudflare の Worker も
+> 実装済みで **stage にデプロイ**されています（`journey-api-stage.kwiksher.workers.dev`、バケットは
+> `journey-media-stage`）。ルートは catalog・thumbs・トークン付きメディアの 3 つです。
+> その Worker でまだ作っていないもの（止めているものの大きい順）:
+>
+> * **entitlement エンドポイント** — `POST /v1/entitlement/{polar,apple}` がライセンスキーや StoreKit
+>   の JWS から短命のメディアトークンを発行する（`T-7.6`, `T-8.1`）。現在のトークンは手作業で発行し、
+>   有効期限は 1 年です;
+> * **レート制限** — リクエストを数えておらず `429` もありません（`T-7.4`）;
+> * **CORS** — `OPTIONS` も `Allow-Origin` も無く、ブラウザには `405` が返ります。Web ビューアはまだ
+>   この API を使えません（`DESIGN` §20）;
+> * **`If-Range` の検証** — バリデータを確認せず `206` を返します（`journeys/` が不変の間は無害）;
+> * **トークンの失効と期限** — `SIGNING_SECRET` のローテーションが唯一の手段で、そのとき全トークンが
+>   一度に無効になります;
+> * **サーバー側の台帳・構造化エラー・デプロイパイプライン** — ダウンロード状態は端末の
+>   `index.json` にしか無く、エラーはリクエスト ID の無い平文、デプロイは手作業の `wrangler deploy`
+>   で CI もカスタムドメインも無く（ゾーンが無い、`OQ-9`）、本番は未デプロイです;
+> * **バケット設定** — 非公開バケットと `r2.dev` 無効はダッシュボード頼みで、何も検証していません
+>   （`R-50`）。
+>
+> 何が何を止めているかを含む一覧は
+> [`Server/journey-api/README.md`](Server/journey-api/README.md#not-implemented-yet) にあります。
+> リリース計画の前に [`docs/JOURNEY-STORE-HANDOFF.md`](docs/JOURNEY-STORE-HANDOFF.md) を読んでください。
 
 ---
 

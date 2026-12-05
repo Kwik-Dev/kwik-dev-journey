@@ -13,10 +13,31 @@ closed: no media token, no file.
 - Entitlement: `iap_badger` on store builds, Polar licence keys on direct-download builds.
 - The app is the client only. Everything that ships media lives in `Scripts/` and `Server/`.
 
-> **What is real today.** The app, the publisher and the dev server work; the Cloudflare **Worker is
-> not written yet** (`Server/journey-api/` is a contract, not code — see
-> [`Phase 7`](docs/JOURNEY-STORE-PLAN.md)). Local development and the whole client are complete.
-> Read [`docs/JOURNEY-STORE-HANDOFF.md`](docs/JOURNEY-STORE-HANDOFF.md) before planning a release.
+> **What is real today.** The client, the publisher and the dev server work end to end, and the
+> Cloudflare Worker is written and **deployed for stage** (`journey-api-stage.kwiksher.workers.dev`,
+> bucket `journey-media-stage`) with three routes — catalog, thumbs, token-gated media.
+> Not built in that Worker, in rough order of what blocks what:
+>
+> * **entitlement endpoints** — `POST /v1/entitlement/{polar,apple}` would mint a short-lived media
+>   token from a licence key or a StoreKit JWS (`T-7.6`, `T-8.1`); today a token is minted by hand
+>   and expires in a year;
+> * **rate limits** — nothing counts requests, no `429` (`T-7.4`);
+> * **CORS** — no `OPTIONS`, no `Allow-Origin`, so a browser gets `405`: the web viewer cannot use
+>   this API yet (`DESIGN` §20);
+> * **`If-Range` validation** — `206` is served without checking the validator (harmless while
+>   `journeys/` is immutable);
+> * **token revocation and expiry** — rotating `SIGNING_SECRET` is the only lever, and it drops every
+>   token at once;
+> * **a server-side ledger, structured errors, a deploy pipeline** — download state lives only in the
+>   device's `index.json`; errors are plain text with no request ids; deploys are a hand-run
+>   `wrangler deploy`, with no CI and no custom domain (no zone, `OQ-9`), and production is not
+>   deployed;
+> * **bucket settings** — private buckets and no `r2.dev` are dashboard-only, asserted by nothing
+>   (`R-50`).
+>
+> The full table, with what each gap blocks, is in
+> [`Server/journey-api/README.md`](Server/journey-api/README.md#not-implemented-yet). Read
+> [`docs/JOURNEY-STORE-HANDOFF.md`](docs/JOURNEY-STORE-HANDOFF.md) before planning a release.
 
 ---
 
