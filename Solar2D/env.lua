@@ -65,7 +65,8 @@ do
       return "\n\tno lua_modules." .. name
     end
   end
-end-- print("Resource path:", resourcePath)
+end
+-- print("Resource path:", resourcePath)
 -- print("Package path:", package.path)
 -- print("Trying to require kwiksher.kwik...")
 
