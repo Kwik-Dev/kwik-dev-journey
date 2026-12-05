@@ -1,357 +1,445 @@
-# kwik5-project-template
-
-- step1 kwik exporterのインストール
-- step2 プロジェクトフォルダでkwik exporterをセットアップ
-  - step2-1 update_kwikスクリプトでセットアップ
-- step3 kwik exporterからパブリッシュされたコードでSolar2Dシミュレータを実行
-
-## Step1 - Photoshop UXP .ccx
-
-このリポジトリのリリースから、Photoshop用のkwik exporter ccxをダウンロードできます。
-
-  - https://github.com/kwiksher/kwik5-project-template/releases/latest/download/com.kwiksher.kwik5.exporter_PS.ccx
-
-    - ccxをダウンロードし、ダブルクリックしてインストールします。
-    - Creative Cloudアプリが開き、ダイアログが表示されたらインストールボタンをクリックします。
-
-      <img src="./img/2025-03-23-15-47-42.png" width="800" class="popup-image">
-
-      「はい」をクリック
-
-      <img src="./img/2025-03-23-15-48-24.png" width="800" class="popup-image">
-
-      Photoshopを開きます
-
-      <img src="./img/2025-03-23-15-49-01.png" width="600" class="popup-image">
-
-### kwik5-project-templateのソースファイル
-
-kwik exporterにはこのリポジトリと同じコードベースが含まれており、kwik exporterの設定タブから新しいプロジェクトを作成すると、指定したフォルダの下にPhotoshopとSolar2Dフォルダが作成されます。
-
-  - BookServer (作業中)
-  - **Photoshop** > book
-    - landscape.psd
-    - portrait.psd
-
-      <img src="./img/2025-03-23-16-15-10.png" width="400" class="popup-image">
-
-  - Scripts(作業中)
-
-  - **Solar2D**/main.lua
-
-     Solar2Dシミュレータで開きます
-
-      - kwikEditorLandscape.lua: update_kwik.shまたは手動で~/Library/Application Support/Corona/Simulator/Skinsフォルダにコピーしてください
-
-   - UXP/kwik-exporter
-
-      gh action: Create Releaseでcom.kwiksher.kwik5.exporter_PS.ccxにパックします
-
-## Step2 - Photoshop kwik-exporter
-
-  Photoshopの「プラグイン > Kwik Exporter」から開きます。Kwik Exporterは、Photoshopファイルの場所、Solar2D/App/bookフォルダの場所、そしてpsdファイルの画像やluaファイルの出力先を指定する必要があります。
-
-  1. **~/Documents/GitHub/kwik5-project-template/** のようなプロジェクトのルートディレクトリを選択
-  1. .psdファイルを含む **Photoshop/{book}** フォルダを選択
-  1. 画像/luaファイルの出力先となる **Solar2D/App/{book}** フォルダを選択
-
-  <img src="./img/2025-03-23-15-59-19.png" width="600" class="popup-image">
-
-1. 設定タブ
-
-    New Projectでプロジェクト名とブック名を設定できます。
-
-    <img src="./img/2025-07-14-12-46-19.png" width="600" class="popup-image">
-
-    - Createボタン > New Kwik Project
-
-      <img src="./img/2025-07-14-12-44-43.png" width="600" class="popup-image">
-
-      Browseボタンで出力先フォルダを選択し、Exportボタンで新規プロジェクトを作成します
-
-   - Finder(mac)やエクスプローラー(win)でプロジェクトフォルダを開く
-
-      <img src="./img/2025-07-17-11-19-50.png" width="600" class="popup-image">
-
-      初回はShow Folderボタンでフォルダを表示
-
-      <img src="./img/2025-07-17-11-28-47.png" width="400" class="popup-image">
-
-      <img src="./img/2025-07-14-12-52-36.png" width="1200" class="popup-image">
-
-      ### (オプション) update_kwikスクリプト
-
-        作成されたプロジェクトにはupdate_kwik.sh(mac)、update_kwik.bat(win)があります。Solar2Dシミュレータ実行時にlua_modules/kwiksher/kwikが見つからない場合、自動で実行されます。手動で実行することもできます。
-
-        <img src="./img/2025-07-18-10-27-19.png" width="600" class="popup-image">
-
-        #### Windows
-
-        update_kwik.bat実行時、solar2dプロトコルのインストール確認が表示されます。これはSolar2D simulatorをsolar2d://で開く実験的機能です。
-
-        ```
-        Do you want to install the Solar2D protocol handler? (y/n):
-        ```
-
-        - solar2d.regでURLスキームを設定します。**Yes**を選択してください。
-
-        <img src="./img/2025-07-17-11-17-22.png" width="400" class="popup-image">
-
-        <img src="./img/2025-07-17-11-36-25.png" width="600" class="popup-image">
-
-        [Solar2D URL scheme](https://github.com/kwiksher/kwik5-project-template/blob/main/Scripts/readme.md)
-
-       Windowsでは下記のようなURLをブラウザで入力できます
-
-      ```
-      solar2d://open?url=file://<PATH_TO_HOME>/Documents/Solar2D/kwik-visual-code/develop/Solar2D/kwik5-project-template/Solar2D/main.lua&skin=KwikEditorLandscape
-      ```
-
-      > Solar2DのURLスキームを使って、ブラウザから直接Solar2D simulatorを起動するWebページも作成できます。
-
-###
-
-1. メニュータブ - Photoshop Files
-
-    > Resetチェックボックスでボタン状態がOpenに変わります
-
-    - Openボタンで.psdファイルのあるフォルダを選択
-
-      <img src="./img/2025-07-14-12-55-25.png" width="600" class="popup-image">
-
-    - psdファイル名をクリックして開くことができます
-
-      <img src="./img/2025-07-14-13-00-25.png" width="600" class="popup-image">
-
-    - ガイドレイアウトはKwik_ATNアクションで作成されます。独自のガイドレイアウトも利用可能です
-
-      <img src="./img/2025-03-23-16-29-02.png" width="300" class="popup-image">
-
-    - 設定タブ > ツール
-
-      セーフエリア用ガイドラインも利用できます
-
-      <img src="./img/2025-07-14-13-04-39.png" width="600" class="popup-image">
-
-1. Solar2Dプロジェクト
-
-    kwik exporterが画像とluaファイルを作成するApp/{book}フォルダを選択
-
-    <img src="./img/2025-07-14-13-12-09.png" width="600" class="popup-image">
-
-### パブリッシュ
-
-1. パブリッシュするpsdファイルを選択します。**all**チェックボックスも利用できます。その後Publishボタンをクリック。チェックマークの付いたpsdファイルがデフォルトでパブリッシュされます。
-
-  <img src="./img/2025-07-14-13-15-49.png" width="600" class="popup-image">
-
-  1. パブリッシュダイアログ
-
-      <img src="./img/2025-03-23-16-34-23.png" width="400" class="popup-image">
-
-      Photoshop UXPの既知のバグのため、自動化スクリプトを使う前に画像のエクスポートが動作するか確認してください。動作しない場合はPhotoshopを再起動してください。
-
-      確認方法は、手動でPNGを書き出してみるだけです。
-
-      - レイヤーを選択し、右クリックで「Quick Export as PNG」を選択。一度できれば再確認は不要です。
-
-        <img src="./img/2025-03-23-16-38-23.png" width="400" class="popup-image">
-
-      問題なければ再度Publishを選択し、**Continue**をクリックして選択したpsdファイルをパブリッシュします。
-
-      パブリッシュオプションのチェックやApp/bookフォルダのパスも確認してください。
-
-      <img src="./img/2025-03-23-16-42-02.png" width="400" class="popup-image">
-
-      Kwik exporterがpsdファイルとレイヤーを処理し、最後にダイアログを表示します。
-
-      <img src="./img/2025-03-23-16-47-50.png" width="300" class="popup-image">
-
- 1. シミュレータをロード
-
-    **Load Simulator**ボタンでSolar2D simulatorを開けます。
-
-    <img src="./img/2025-07-14-13-18-08.png" width="600" class="popup-image">
-
-    許可ダイアログが表示されたら「Allow」を選択
-
-    <img src="./img/2025-03-23-20-29-59.png" width="400" class="popup-image">
-
-    #### Windows
-
-      ルートフォルダがエクスプローラーで開くので、**startStar2D.bat**をダブルクリックしてSolar2D simulatorを起動してください
-
-      > WindowsではKwik exporter(UXP拡張)からSolar2D.exeを自動起動できません
-
-      <img src="./img/2025-07-17-16-22-04.png" width="600" class="popup-image">
-
-    Solar2D Simulatorが開いたら、Window > View AsでKwik Editor Landscapeやportraitスキンに切り替えられます。
-
-    <img src="./img/2025-03-23-20-47-38.png" width="600" class="popup-image">
+# kwik-dev-journey — Journey Store
+
+Solar2D + [Kwik 5](https://github.com/Kwik-Dev/kwik5-document) のアプリです。**最新のジャーニー**
+（自己完結した HTML レポートと、同じ内容を録画した MP4）と、**有料アーカイブ**（過去のジャーニー）、
+そして端末内のファイルを全画面で再生する**ビューア**を表示します。
+
+古いジャーニーのメディアは同梱しません。アプリは小さな `catalog.json` を取得し、選ばれたジャーニーの
+`journey.html` / `journey.mp4` を `Application Support` にダウンロードして、サイズ（可能なら sha256）を
+検証します。実体は **Cloudflare R2（Worker 経由）** にあり、有料メディアはフェイルクローズです。
+メディアトークンが無ければファイルは返りません。
+
+- 1 つのカタログに複数の**セット**（Cloud sandbox / Fixtures …）と言語（en / ja）。
+- 購入判定: ストアビルドは `iap_badger`、直接ダウンロード版は Polar のライセンスキー。
+- このリポジトリはクライアントです。配信側は `Scripts/` と `Server/` にあります。
+
+> **現状。** アプリ・パブリッシャー・開発サーバーは動作します。Cloudflare の **Worker は未実装**
+> です（`Server/journey-api/` は契約文書でコードではありません。[`Phase 7`](docs/JOURNEY-STORE-PLAN.md)）。
+> ローカル開発とクライアント側は完成しています。リリース計画の前に
+> [`docs/JOURNEY-STORE-HANDOFF.md`](docs/JOURNEY-STORE-HANDOFF.md) を読んでください。
 
 ---
 
- ### アクティブドキュメント
+## 目次
 
-<img src="./img/2025-07-14-13-19-35.png" width="600" class="popup-image">
-
-  - 名前と不透明度の検証
-
-    カタカナはアルファベットに変換されます
-
-    不透明度ゼロは、Photoshopが透明レイヤーをpngとしてエクスポートしないため調整されます
-
-  - コードのエクスポート
-
-    luaファイルのみをエクスポートします
-
-  - シーンをスキップ: Photoshopファイルリストにないpsdファイルを開く場合に便利です
-
-      チェックを外すと、シーン（ページ）インデックスは常にPhotoshopファイルリストで更新されます（デフォルト動作）
-
-  - 画像のエクスポート
-
-    - （オプション）shiftキーを押すと、アクティブドキュメントの**Export images**で選択した単一レイヤーのみエクスポート
-
-    - "-"（ハイフン）で始まるレイヤー名は、コード・画像のエクスポート時に無視されます
-
- ### レイヤーグループ
-
-<img src="./img/2025-07-14-13-20-09.png" width="600" class="popup-image">
-
-  - 非マージ
-
-    レイヤーパネルでレイヤーグループを選択し、各子レイヤーを個別にエクスポートできます
-
-  - キャンセル
-
-    非マージをキャンセル
-
-  - 更新
-
-    App/book/assets/images/pageにレイヤーグループと同名のサブフォルダがある場合、非マージがトリガーされます。手動でサブフォルダを作成した場合は更新ボタンを使ってください
+| パス | 内容 |
+| --- | --- |
+| `Solar2D/` | アプリ本体。`main.lua` がブック（常に `journey`）と**ターゲット**を決めます |
+| `Solar2D/App/journey/` | Kwik ブック: `latest` / `latest_landscape` / `archive`（exporter の出力） |
+| `Solar2D/custom/journey/` | ストア本体: カタログ、ダウンローダー、購入判定、ヘッダー、アーカイブ、ビューア、env テーブル |
+| `Solar2D/custom/config/env/` | `{dev,stage,prod}.lua` — ターゲット別の公開識別子。**秘密情報は入れません** |
+| `Scripts/` | `journey_publish.py`（パッケージ＋アップロード）、`journey_dev_server.py`、`dev_token.py`、`journey_import_sessions.py` |
+| `Server/journey-api/` | Worker の契約: バケット構成、ルート、トークン規則 |
+| `fixtures/` | 開発レーンとテストが使う小さなジャーニー |
+| `tests/` | ヘッドレス Lua テスト（`lua tests/run.lua`） |
+| `docs/` | 設計・要件・計画・UI リファレンス・既知の問題 |
 
 ---
 
-詳細はオンラインドキュメント（WIP）をご覧ください
+## 1. 必要なもの
 
-- https://kwiksher.github.io/kwik5docs/get_started/index.html
+| ツール | 用途 |
+| --- | --- |
+| macOS | Simulator と `kwik` CLI は現在 macOS のみ対応 |
+| **Solar2D / Corona Simulator** | アプリの実行。`kwik doctor` が検出します |
+| **`kwik` CLI**（[kwik5-CLI](https://github.com/Kwik-Dev/kwik5-CLI)） | Kwik モジュールの導入、プロジェクトマニフェストの作成、Simulator の起動 |
+| Python 3 | パブリッシャー、開発サーバー、テスト |
+| `rclone`（任意） | 手元から R2 へアップロードする場合のみ |
+| `wrangler` と Cloudflare アカウント（任意） | stage / 本番のみ |
 
----
-
-## Step3 - Solar2D Simulator > main.lua
-
-開発時はmain.luaをdevelopmentモード、config.luaをadaptiveに設定します。デバイスビルド用の本番環境では、productionモードに切り替え、config.luaをletterboxにしてください。本番環境ではkwik editorは不要なのでdevelopmentモードは使いません。
-
-### config.lua
-
-デバイス用の最終ビルドではscaleを "letterbox" に変更してください
-
-scale = "adaptive" を "letterbox" に
-
-```lua
-application = {
-	content =
-	{
-		fps = 60,
-		width = 320,
-		height = 480,
-		-- scale = "adaptive",
-		scale = "letterbox",
-		xAlign = "center",
-		yAlign = "center",
+```bash
+curl -fsSL https://raw.githubusercontent.com/Kwik-Dev/kwik5-CLI/main/install.sh | sh
+kwik doctor            # 環境・プロジェクト・リリースチャンネルを確認
 ```
 
-### main.lua
+## 2. 動く状態のチェックアウトを作る
 
-env.mode = "development" を "production" に
+`.kwik/`（プロジェクトマニフェスト、gitignore 対象）と `Solar2D/lua_modules/`（Kwik プラグイン、
+gitignore 対象）は**リポジトリに含まれません**。そのためクローンしただけでは起動できません。
+`kwik new --force` は既存ディレクトリにマージし、ファイルを上書きせず、コミットも作りません。
 
-> productionモードではkwik editorはロードされません
+```bash
+git clone https://github.com/Kwik-Dev/kwik-dev-journey.git
+cd ..
+kwik new kwik-dev-journey --force     # .kwik/project.json 作成、lua_modules とスキンを導入
+cd kwik-dev-journey
 
-env.propsのbookやpage名はご自身のプロジェクトに合わせて編集してください
-
-> kwik editorでエラーが出る場合はenv.restore = trueを試してください（.bakファイルで回復）。回復後はfalseに戻してください
-
-開発時は`turnOffNativeVideo`がtrue（動画再生オフ）です。動画再生したい場合はfalseにしてください。
-
-```lua
-local env = require("env")
-env.book   = "book"
-env.goPage = "landscape"
-env.lang   = ""
---
-env.restore = false
---
-env.mode = "development"
--- env.mode = "production"
--- env.mode = "debug" -- kwiksherリポジトリのkwik5-plugin srcが必要
-
---
-if env.mode == "development" or env.mode == "debug" then
-  env.props = {
-    name = env.book,
-    editor = true,
-    gotoPage = env.goPage,
-    language = env.lang, -- 空文字列 "" は単一言語プロジェクト用
-    position = {x = 0, y = 0},
-    gotoLastBook = false,
-    unitTest = false,
-    httpServer = false,
-    showPageName = true,
-    turnOffNativeVideo = true
-  }
-elseif env.mode == "production" then
-  env.props = {
-    name = env.book,
-    editor = false,
-    gotoPage = env.goPage,
-    language = env.lang, -- 空文字列 "" は単一言語プロジェクト用
-    position = {x = 0, y = 0},
-    gotoLastBook = false,
-    unitTest = false,
-    httpServer = false,
-    showPageName = false,
-    turnOffNativeVideo = false
-  }
-end
---
---
-system.setTapDelay(0.2)
---
---
-if env.setPlugin(env.mode)  then
-  local kwik = require("kwiksher.kwik")
-  --
-  --display.setDefault( "background", 0.2, 0.2, 0.2, 0.1 )
-  kwik.useGradientBackground()
-  --
-
-  if env.restore and  kwik.restore() then
-    native.showAlert("kwik", "restored comment it out kwik.restore()")
-    return
-  end
-
-  kwik.setCustomModule(
-    "custom",
-    {
-      commands = {"myEvent"},
-      components = {
-        -- "align",
-        "myComponent",
-        "thumbnailNavigation",
-        "index"
-        -- "keyboardNavigation",
-      }
-    }
-  )
-  --
-  kwik.bootstrap(env.props)
-  --
-end
+kwik run .                            # Simulator 起動。ログ: .kwik/logs/simulator.log
+kwik run . --follow                   # 同上、ログに追従
+kwik screenshot shot.png              # Simulator 画面の PNG
 ```
 
-### kwikモジュールの更新
+`kwik run` は `Solar2D/main.lua` を使います。ブックとターゲットはそこで決まります。
 
-update_kwik.sh (mac)、update_kwik.batは最新リリースを取得し、Solar2Dのlua_modulesフォルダを上書きします
+```lua
+env.book   = "journey"
+env.page   = "latest"
+env.mode   = "production"      -- デバイススキン実行: エディタ用の装飾なし
+env.target = "dev"            -- dev | stage | prod   ← ビルドで変えるのはこの 1 行
+```
 
-<img src="./img/2025-07-14-13-40-59.png" width="300" class="popup-image">
+`env.target` が `custom/config/env/<target>.lua`（API ベース、配信ホスト、Polar のモード、プロダクト
+ID、ログレベル）を選びます。`custom/journey/config.lua` は不整合なら起動を拒否します。名前を変え忘れた
+`stage.lua`、dev 以外での平文 `http://`、本番での `mockEntitled` は起動しません。
+
+起動時には領域の寸法と、次のような 1 行が出ます。「どの環境で、ゲートが効いているか」が分かります。
+
+```
+[journey] boot safe=375x734 at 0,44 · actual=375x812 at -0,-0 · plate=359x684 at 8,52
+[journey] boot schema=1 entries=2 entitled=false catalog=pending journeys=5 target=dev provider=apple mediaToken=true
+```
+
+**スクリーンショットとネイティブビュー。** `kwik screenshot` は `native.newWebView` /
+`native.newVideo` を写せません（シーングラフの外にあるため）。ビューアを撮ると背景とチップは写りますが
+動画は写りません。ネイティブビューを含む画面は macOS の `screencapture -x` で撮り、Simulator の
+ウィンドウに切り抜いてください。
+
+---
+
+## 3. ローカルで試す（Cloudflare アカウント不要）
+
+開発レーンは 3 つの部品からなり、それぞれのレイアウトは本番と 1 対 1 に対応しています。だから同じ
+クライアントコードがフォルダ・`wrangler dev`・R2 のどれに対しても動きます。
+
+```
+ジャーニーフォルダ (html, mp4, thumb)
+        │  Scripts/journey_publish.py
+        ▼
+out/v1/                    ← バケットとバイト単位で同じ構成
+        │  Scripts/journey_dev_server.py     （または wrangler dev --local）
+        ▼
+http://127.0.0.1:8088/v1   ← ターゲット "dev" の apiBase
+        ▲
+        │  アプリ（env.target = "dev"）
+```
+
+### 3.1 ツリーを作る
+
+```bash
+# リポジトリ同梱のフィクスチャ
+Scripts/journey_publish.py --src fixtures/journeys/2026-01-01 --set fixtures --abbr FX
+
+# 実際の録画から（既定: ~/GitHub/kwik5-siteground/docs/journey-*.{html,mp4}）
+Scripts/journey_import_sessions.py                       # ドライラン: 何を取り込むか
+Scripts/journey_import_sessions.py --import --publish    # コピー＋パッケージ＋カタログ
+```
+
+パブリッシャーが守る 2 つの規則:
+
+* **`journeys/` は不変。** バイトが変わった `id` の再パブリッシュは拒否されます。修正は新しい id です。
+  `--force` は開発ループ専用です。
+* **最新のジャーニーが無料**で、カタログの `latest` になります。日付順に取り込んでください。最後に
+  取り込んだものが無料、それ以前は有料アーカイブに入ります。
+
+### 3.2 配信する
+
+```bash
+Scripts/journey_dev_server.py                  # http://127.0.0.1:8088/v1/catalog
+Scripts/journey_dev_server.py --require-token  # トークン無しのメディアは 403（R-50 のリハーサル）
+```
+
+`python3 -m http.server` では**足りません**。クライアントは拡張子なしの `/v1/catalog` を要求し、
+`If-None-Match` を送って `304` を期待し、中断したダウンロードを `Range` / `If-Range` で再開して
+`206` を期待します。開発サーバーはこの 3 つを実装しています。
+
+`--require-token` を使う場合、Worker と同じ形のトークンを発行します。
+
+```bash
+export JOURNEY_DEV_TOKEN_SECRET=dev-only-not-a-secret
+Scripts/dev_token.py --id 2026-01-01 --ttl 31536000     # HS256, sub=id, scope=media
+```
+
+`custom/config/env/dev.lua` には長期間有効な開発用トークンが入っているため、開発レーンは既定で
+トークン経路を通ります。`?t=` を送らなくなったクライアントは、本番ではなくここで失敗します。
+
+### 3.3 アプリを起動する
+
+```bash
+kwik run .
+```
+
+`latest` から始まり、ヘッダーバーでセットを切り替え、`ARCHIVE` をタップ、行をタップしてジャーニーを
+開き、`STORY` / `VIDEO` で表示面を切り替え、`CLOSE` で戻ります。購入判定が下りるまでアーカイブは
+ロックされます。ローカルでアーカイブを確認したいときは `dev.lua` の `mockEntitled = true` を使います
+（出荷ビルドでは絶対に使わないこと。本番はこの値では起動を拒否します）。
+
+### 3.4 スクリプトによるゲート（スクリーンショットの作り方）
+
+`Solar2D/main.lua` には、タップ無しでページやビューアを操作するスイッチがコメントアウトされて
+います。Simulator は Corona オブジェクトへの合成タップを届けないため、ゲートはコンポーネントの
+API を直接呼びます（`docs/JOURNEY-STORE-UI.md` §4.2b、`docs/KNOWN-ISSUES.md` §27）。
+
+```lua
+-- env.journeyAutoNav = "archive"
+-- env.journeyAutoArchive = "viewer"        -- ビューアを開き、次に VIDEO へ
+-- env.journeyAutoViewerId = "cloud__en__2026-11-28"
+-- env.journeyCapture = "archive.png"
+```
+
+通常の実行ではコメントアウトしたままにしてください。有効にすると毎回の起動がゲート実行になります。
+
+---
+
+## 4. テスト
+
+```bash
+lua tests/run.lua                                  # 98 アサーション: paths, catalog, fsm, providers, viewer
+python3 Scripts/tests/test_journey_publish.py       # 35 テスト: パブリッシャーの契約
+Scripts/journey_publish.py --check                  # 出荷前にツリー全体を検証
+kwik doctor                                         # 環境・プロジェクト・リリースチャンネル
+```
+
+Lua のスイートは実モジュールを、偽のファイルシステムと偽の Corona（display オブジェクト、
+`enterFrame` レジストリ、時計をテストが持つ video）に対して実行します。スクリーンショットでは
+分からないもの（リスナー数、ドラッグ中に抑制される処理、`close` 後に残らないこと）はそこで検証して
+います。Simulator 側の証拠は `docs/evidence/` にあります。
+
+Worker 自身のテスト（vitest + miniflare、`T-7.2`）はまだありません。
+
+---
+
+## 5. コンテンツをパブリッシュする
+
+パブリッシャーはバケット構成をそのまま書き出すので、ローカルでも本番でも同じ操作になります。
+
+```
+out/v1/catalog.json                          ← 置き換えてよい唯一のオブジェクト
+out/v1/journeys/<set>/<lang>/<id>/meta.json  ← 不変のメディア
+out/v1/journeys/<set>/<lang>/<id>/journey.html
+out/v1/journeys/<set>/<lang>/<id>/journey.mp4
+out/v1/thumbs/<set>/<lang>/<id>.jpg         ← journeys/ の外にある公開サムネイル
+```
+
+```bash
+Scripts/journey_publish.py --check                       # ツリー内の全ジャーニーを検証
+Scripts/journey_publish.py --src out/2026-12-01 --date 2026-12-01 \
+    --set cloud --abbr CS --set-title "Cloud sandbox" \
+    --base-url https://journeys.kwiksher.com/v1          # ← アプリが叩くホスト
+```
+
+**`--base-url` はターゲットごとに変わります。** dev のベース URL で本番ツリーを出すと、全端末が
+`127.0.0.1` を見に行きます。`--check` が検証するのはロールとサイズであって、ホストの正しさでは
+ありません。
+
+アップロードは `rclone` で、認証情報は環境変数のみです（引数にも、リポジトリ内のファイルにも
+書きません）。
+
+```bash
+export JOURNEY_RCLONE_REMOTE=r2          # R2 の鍵を持つ rclone リモート
+export JOURNEY_R2_BUCKET=journey-media   # または journey-media-stage
+
+Scripts/journey_publish.py --upload --dry-run    # 実行する 3 コマンドを表示
+Scripts/journey_publish.py --upload              # --check が失敗すると実行しない
+```
+
+3 つのコマンドは意図的です。`journeys/` と `thumbs/` は `--immutable` で上がり（パスは上書き
+されません）、`catalog.json` だけが `Cache-Control: no-cache` 付きの `copyto` です。
+
+> `docs/JOURNEY-STORE-ENVIRONMENTS.md` §5 はまだ `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` /
+> `R2_SECRET_ACCESS_KEY` と `--env` フラグを説明しています。実際のスクリプトは
+> `JOURNEY_RCLONE_REMOTE` + `JOURNEY_R2_BUCKET` を読み、`--env` はありません。ドキュメントが
+> 修正されるまではスクリプトを信じてください。
+
+---
+
+## 6. stage / 本番のための Cloudflare 設定
+
+3 つのターゲット、1 つのコード経路です。権威は `docs/JOURNEY-STORE-ENVIRONMENTS.md` で、ここは
+運用向けの要約です。
+
+```
+端末 ── https ──► journeys.kwiksher.com   (stage: journeys.stage.kwiksher.com)
+                        │  カスタムドメイン → Worker  (AD-16)
+                        ▼
+                   Worker journey-api  ── R2 バインディング ──►  bucket journey-media（非公開）
+                        │                                     bucket journey-media-stage
+                        │  /v1/catalog        公開, ETag + 304
+                        │  /v1/thumbs/…      公開, キャッシュ可
+                        │  /v1/journeys/…    ?t= 必須、無ければ 403。HEAD と Range 対応
+                        └  /v1/entitlement/…  メディアトークンを発行
+```
+
+バケットに**公開 URL はありません**。`r2.dev` も公開バケット用ドメインも使いません。Worker は
+バインディング経由でアクセスするので漏れる鍵がなく、メディアの規則はフェイルクローズです。
+
+### 6.1 ダッシュボードで作るもの
+
+| 項目 | stage | 本番 |
+| --- | --- | --- |
+| R2 バケット | `journey-media-stage` | `journey-media` |
+| 公開アクセス | **無効**（`r2.dev` を切る、バケットにカスタムドメインを付けない） | **無効** |
+| Worker | `journey-api`、env `stage` | `journey-api`、既定 env（`[env.production]` を使うならそれ） |
+| カスタムドメイン | `journeys.stage.kwiksher.com` | `journeys.kwiksher.com` |
+| アプリの API ベース | `https://journeys.stage.kwiksher.com/v1` | `https://journeys.kwiksher.com/v1` |
+| `*.workers.dev` | フォールバックのみ（`OQ-9`） | フォールバックのみ。出荷時の `apiBase` にはしない |
+
+ホスト名はアプリの契約の一部です。`apiBase` はバイナリに同梱されるため、カスタムドメインであれば
+アプリのリリースなしにバックエンドを付け替えられます。
+
+### 6.2 Worker（Phase 7 で実装予定）
+
+契約は `Server/journey-api/README.md` にあり、`wrangler.toml` はまだ存在しません。環境の分離は
+dotenv ファイルではなく wrangler の environment で行います。
+
+```toml
+# Server/journey-api/wrangler.toml
+name = "journey-api"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "journey-media"
+
+[env.stage]
+[[env.stage.r2_buckets]]
+binding = "BUCKET"
+bucket_name = "journey-media-stage"
+```
+
+| 変数 | 種別 | dev | stage | 本番 |
+| --- | --- | --- | --- | --- |
+| `ALLOW_OPEN_MEDIA` | var | `"true"`（ローカル計測のみ） | なし | なし |
+| `SIGNING_SECRET` | secret | 任意 | 必須 | 必須 |
+| `POLAR_ACCESS_TOKEN` | secret | 任意 | sandbox | live |
+| `POLAR_WEBHOOK_SECRET` | secret | 任意 | sandbox | live |
+| `POLAR_ORGANIZATION_ID` | var | プレースホルダー | sandbox org | live org |
+| `APPLE_KEY_ID` / `ISSUER_ID` / `PRIVATE_KEY` | secret | – | sandbox | live |
+| `PLAY_SERVICE_ACCOUNT_JSON` | secret | – | – | Android 出荷時 |
+
+```bash
+cd Server/journey-api
+wrangler secret put SIGNING_SECRET --env stage      # wrangler.toml にもアプリにも書かない
+wrangler deploy --env stage
+wrangler dev --local --port 8787                    # .dev.vars（gitignore）を読む
+```
+
+`ALLOW_OPEN_MEDIA=true` はトークン検査を切る唯一のフラグです。ローカルの `.dev.vars` にだけ置き、
+それ以外には置きません。ローカルでトークン経路を通す場合:
+
+```bash
+cd Server/journey-api
+printf 'ALLOW_OPEN_MEDIA=true\n' > .dev.vars
+npx wrangler dev --local --port 8787
+# その後: apiBase = "http://127.0.0.1:8787/v1", mediaToken = true
+```
+
+### 6.3 必ず stage を先に
+
+```bash
+# 1. stage ホスト向けのツリー
+Scripts/journey_publish.py --src out/2026-12-01 --set cloud --abbr CS \
+    --base-url https://journeys.stage.kwiksher.com/v1
+Scripts/journey_publish.py --check
+
+# 2. stage バケットへアップロード
+export JOURNEY_RCLONE_REMOTE=r2 JOURNEY_R2_BUCKET=journey-media-stage
+Scripts/journey_publish.py --upload
+
+# 3. stage でアプリを動かす
+#    Solar2D/main.lua: env.target = "stage"   →  kwik run .
+```
+
+stage を通さずに本番へ出たジャーニーは、実機に一度も取得されていません。
+
+### 6.4 昇格チェックリスト
+
+```
+[ ] journey_publish.py --check が 0 で終わる
+[ ] バケットの catalog.json に新しい id があり、latest が実在のエントリを指す
+[ ] curl -I https://<host>/v1/catalog                    → ETag がある
+[ ] curl -I https://<host>/v1/thumbs/<id>.jpg            → トークン無しで 200
+[ ] curl -I https://<host>/v1/journeys/<id>/journey.mp4  → トークン無しで 403
+[ ] stage のアプリ: 購入 → ダウンロード → 表示 → 回転 → オフラインで再表示
+[ ] 本番のアプリ: 同上、加えてクリーンインストールでの復元を 1 回
+[ ] `git status`、アプリバンドル、`wrangler.toml` に新しい秘密情報が無い
+```
+
+出荷ビルドに決して入れてはいけない 2 つは `mockEntitled = true` と `mediaToken` の欠落です。
+`prod.lua` では両方ロックされ、起動時にも検査されます。
+
+### 6.5 本番ビルドの前に埋めるもの
+
+`Solar2D/custom/config/env/prod.lua` を編集します（公開識別子のみ。秘密情報は入れません）。
+
+* `apiBase` — カスタムドメイン。
+* `polarOrgId` — 実際の組織 UUID（リポジトリではプレースホルダー）。
+* `products.polar` — 本番のプロダクト id。`products.apple` / `.google` はストアの登録と一致させる。
+* `mediaToken = true`、`mockEntitled = false`、`verifyAll = false`、`logLevel = "warn"` はそのまま。
+
+---
+
+## 7. デバイス向けビルド
+
+```bash
+kwik icon check                 # サイズと iOS の透過禁止規則
+kwik icon install               # Solar2D/ へコピー（アイコン、起動画面、スプラッシュ）
+```
+
+その後 `Solar2D/` で:
+
+```lua
+-- config.lua: adaptive はデスクトップ Simulator 用。デバイスビルドは letterbox
+scale = "letterbox"
+```
+
+```lua
+-- main.lua
+env.mode   = "production"       -- エディタ用の装飾なし、Kwik エディタも読み込まない
+env.target = "prod"             -- テスト中は "stage"
+```
+
+`Solar2D/build.settings` のうち、次の 4 つはテンプレート既定値なので出荷前に直してください。
+
+| キー | 現在 | 必要なこと |
+| --- | --- | --- |
+| `android.usesPermissions` | `INTERNET` が**コメントアウト** | コメントを外す。無いと実機でカタログ取得もダウンロードも失敗します |
+| `iphone.plist.CFBundleDisplayName` / `CFBundleName` | `"MyApp"` / `"NyApp"` | アプリ名 |
+| バンドル id | Solar2D のビルドダイアログで設定 | ストアの登録、`custom/journey/config.lua` の `M.BUNDLE` / `M.PRODUCT` / `M.ITEM` と一致させる |
+| `com.android.vending.BILLING` | コメントアウト | Android の IAP を出すときに外す（`OQ-6`） |
+
+向きはすでに正しく、`portrait`, `landscapeLeft`, `landscapeRight` の 3 つです。`portraitUpsideDown`
+は意図的に外しています（このブックにそのレイアウトはありません）。
+
+ビルドは通常どおり Solar2D Simulator の *Build → iOS/Android*、または CI の Solar2D ツールで
+行います。アプリは iOS 優先で、Android は未決定事項です（`OQ-6`）。
+
+`Solar2D/App/journey/` のページは Photoshop exporter の出力です。手で編集しないでください。
+`kwik new` が exporter を `UXP/com.kwiksher.kwik5.exporter_PS.ccx` に置いているので、一度
+ダブルクリックして Photoshop にインストールします。
+
+---
+
+## 8. 困ったとき
+
+| 症状 | 原因 / 対処 |
+| --- | --- |
+| `kwik: . is not a kwik project` | `.kwik/project.json` が無い。親ディレクトリで `kwik new <dir> --force`（§2） |
+| `latest` が真っ白でエラーも出ない | ページキャッシュから戻ったページでレイヤーの `create` が再実行されない（`KNOWN-ISSUES` §22）。`custom/journey/native_dir.lua` で修正済み。古いビルドでないか確認 |
+| 動画/レポートがずれた位置に描かれる | ネイティブビューは中心指定で、生成後のリサイズ不可（`KNOWN-ISSUES` §19, §23）。回転は再レイアウトではなく再生成 |
+| ビューアの背後にページが見える | 背景は**セーフエリア**全体を覆う必要があり、ビューア表示中はページ側のチップ行を隠す（`JOURNEY-STORE-UI.md` §4.0、`KNOWN-ISSUES` §26） |
+| 開発レーンでダウンロードが 403 | トークン必須。`--require-token` で起動し、`dev.lua` の `mediaToken = true` を保つ |
+| Simulator で購入が成立しない | `iap_badger` のデバッグモードが購入を偽装する。在庫ファイルは `Documents/journey_store.txt`（`KNOWN-ISSUES` §15） |
+| カタログ取得に失敗しても動く | 同梱ジャーニーがフォールバック。起動ログの `catalog=error reason=network` が手がかり |
+
+完全な一覧は [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md)。推測ではなく計測に基づく記録です。
+
+---
+
+## 9. 読む順序
+
+1. [`docs/JOURNEY-STORE-REQUIREMENTS.md`](docs/JOURNEY-STORE-REQUIREMENTS.md) — 満たすべき要件。
+2. [`docs/JOURNEY-STORE-DESIGN.md`](docs/JOURNEY-STORE-DESIGN.md) — 設計。§4 データ契約、§11 セキュリティ、§12 パブリッシュ。
+3. [`docs/JOURNEY-STORE-ENVIRONMENTS.md`](docs/JOURNEY-STORE-ENVIRONMENTS.md) — dev / stage / 本番。
+4. [`docs/JOURNEY-STORE-UI.md`](docs/JOURNEY-STORE-UI.md) — 領域・数値・画面。
+5. [`docs/JOURNEY-STORE-PLAN.md`](docs/JOURNEY-STORE-PLAN.md) — タスク（Phase 7 の Worker を含む）。
+6. [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md) — 罠と証拠。
+7. [`SKILL.md`](SKILL.md) — ブック／パイプラインの契約（ページ、動画、ogv、検証ゲート）。
+
+## コントリビュート
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md)、[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。Kwik の**使い方**の
+質問はマニュアルへ: https://github.com/Kwik-Dev/kwik5-document。脆弱性は
+[`SECURITY.md`](SECURITY.md) へ。公開 issue には書かないでください。
+
+## ライセンス
+
+MIT — [`LICENSE`](LICENSE) を参照。

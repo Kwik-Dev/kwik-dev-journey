@@ -1,454 +1,449 @@
-# kwik5-project-template
-
-
-- Step 1: Install the Kwik exporter
-- Step 2: Set up the Kwik exporter with your project folder
-  - (Optional) Step 2-1: Use the update_kwik script for setup
-- Step 3: Run the Solar2D simulator with the code published by the Kwik exporter
-
-## Step 1 – Install the Photoshop UXP Plugin (.ccx)
-
-You can download the Kwik exporter plugin for Photoshop from the releases page of this repository:
-
-  - https://github.com/Kwik-Dev/kwik5-project-template/releases/latest/download/com.kwiksher.kwik5.exporter_PS.ccx
-
-    - Download the `.ccx` file and double-click it to install.
-    - The Creative Cloud app will open and prompt you to install—click the install button.
-
-      <img src="./img/2025-03-23-15-47-42.png" width="800" class="popup-image">
-
-      Click "Yes" if prompted.
-
-      <img src="./img/2025-03-23-15-48-24.png" width="800" class="popup-image">
-
-      Open Photoshop.
-
-      <img src="./img/2025-03-23-15-49-01.png" width="600" class="popup-image">
-
-### Project Structure
-
-The Kwik exporter uses the same codebase as this repository. When you create a new project from the settings tab in the exporter, it creates `Photoshop` and `Solar2D` folders inside your chosen directory.
-
-  - BookServer (Work In Progress)
-  - **Photoshop** > book
-    - landscape.psd
-    - portrait.psd
-
-      <img src="./img/2025-03-23-16-15-10.png" width="350" class="popup-image">
-
-  - Scripts (Work In Progress)
-
-  - **Solar2D**/main.lua
-
-    Open this file in the Solar2D Simulator.
-
-    - `kwikEditorLandscape.lua`: This file is created by `update_kwik.sh` or can be copied manually to `~/Library/Application Support/Corona/Simulator/Skins`.
-
-  - UXP/kwik-exporter
-
-    The GitHub Action "Create Release" packs the files into `com.kwiksher.kwik5.exporter_PS.ccx`.
-
-## Step 2 – Using the Kwik Exporter in Photoshop
-
-Open the exporter from `Plugins > Kwik Exporter` in Photoshop. The exporter needs to know:
-
-  1. Your project root directory (e.g., `~/Documents/GitHub/kwik5-project-template/`)
-  2. The `Photoshop/{book}` folder containing your `.psd` files
-  3. The `Solar2D/App/{book}` folder where images and Lua files will be published
-
-  <img src="./img/2025-03-23-15-59-19.png" width="600" class="popup-image">
-
-1. Go to the Settings tab
-
-    In "New Project," set your project name and book name.
-
-    <img src="./img/2025-07-14-12-46-19.png" width="600" class="popup-image">
-
-    - Click "Create" > "New Kwik Project"
-
-      <img src="./img/2025-07-14-12-44-43.png" width="600" class="popup-image">
-
-      Use the "Browse" button to select your destination folder, then click "Export" to create the new project.
-
-   - Open your project folder in Finder (Mac) or File Explorer (Windows)
-
-      <img src="./img/2025-07-17-11-19-50.png" width="600" class="popup-image">
-
-      The first time, click "Show Folder" to reveal the folder.
-
-      <img src="./img/2025-07-17-11-28-47.png" width="400" class="popup-image">
-
-      <img src="./img/2025-07-14-12-52-36.png" width="1200" class="popup-image">
-
-      ### (Optional) update_kwik Script
-
-        Your project includes `update_kwik.sh` (Mac) and `update_kwik.bat` (Windows). These scripts run automatically if `lua_modules/kwiksher/kwik` is missing when the simulator starts. You can also run them manually.
-
-        <img src="./img/2025-07-18-10-27-19.png" width="600" class="popup-image">
-
-        #### Windows
-
-        When running `update_kwik.bat`, you'll be asked if you want to install the Solar2D protocol handler. This experimental feature lets you open the Solar2D simulator with a `solar2d://` URL.
-
-        ```
-        Do you want to install the Solar2D protocol handler? (y/n):
-        ```
-
-        - `solar2d.reg` sets the URL scheme. Choose **Yes** to enable the protocol.
-
-        <img src="./img/2025-07-17-11-17-22.png" width="400" class="popup-image">
-
-        <img src="./img/2025-07-17-11-36-25.png" width="600" class="popup-image">
-
-        [Solar2D URL scheme](https://github.com/Kwik-Dev/kwik5-project-template/blob/main/Scripts/readme.md)
-
-        You can enter a URL like this in your browser on Windows:
-
-      ```
-      solar2d://open?url=file://<PATH_TO_HOME>/Documents/Solar2D/kwik-visual-code/develop/Solar2D/kwik5-project-template/Solar2D/main.lua&skin=KwikEditorLandscape
-      ```
-
-      > You can also create a web page that uses the Solar2D URL scheme to launch the simulator directly from your browser.
-
-###
-
-1. Go to the Menu tab – Photoshop Files
-
-    > The "Reset" checkbox changes the button state to "Open".
-
-    - Use the "Open" button to select the folder containing your `.psd` files.
-
-      <img src="./img/2025-07-14-12-55-25.png" width="600" class="popup-image">
-
-    - Click a PSD file name to open it.
-
-      <img src="./img/2025-07-14-13-00-25.png" width="600" class="popup-image">
-
-    - Guide Layouts are created by Kwik_ATN actions, but you can use your own.
-
-      <img src="./img/2025-03-23-16-29-02.png" width="300" class="popup-image">
-
-    - Settings Tab > Tools
-
-      Safe area guidelines are also available.
-
-      <img src="./img/2025-07-14-13-04-39.png" width="600" class="popup-image">
-
-1. Solar2D Project
-
-    Select the `App/{book}` folder where the Kwik exporter will create images and Lua files.
-
-    <img src="./img/2025-07-14-13-12-09.png" width="600" class="popup-image">
-
-### Publishing
-
-1. Select the PSD files you want to publish. You can use the **all** checkbox, then click the "Publish" button. By default, only checked files will be published.
-
-  <img src="./img/2025-07-14-13-15-49.png" width="600" class="popup-image">
-
-  1. Publish dialog
-
-      <img src="./img/2025-03-23-16-34-23.png" width="400" class="popup-image">
-
-      Due to a known Photoshop UXP bug, you should check that image export works before using scripts to automate export. If it doesn't work, restart Photoshop.
-
-      To check, just try exporting a PNG manually:
-
-      - Select a layer, right-click, and choose "Quick Export as PNG". Once this works, you don't need to repeat the check.
-
-        <img src="./img/2025-03-23-16-38-23.png" width="400" class="popup-image">
-
-      If export works, select "Publish" again and click **Continue** to publish the selected PSD files.
-
-      Make sure to check the publish options and the App/book folder path.
-
-      <img src="./img/2025-03-23-16-42-02.png" width="400" class="popup-image">
-
-      The Kwik exporter processes the PSD files and layers, and shows a dialog when finished.
-
-      <img src="./img/2025-03-23-16-47-50.png" width="300" class="popup-image">
-
- 1. Load Simulator
-
-    You can open the Solar2D simulator with the **Load Simulator** button.
-
-    <img src="./img/2025-07-14-13-18-08.png" width="600" class="popup-image">
-
-    When prompted for permission, select "Allow".
-
-    <img src="./img/2025-03-23-20-29-59.png" width="400" class="popup-image">
-
-    #### Windows
-
-      The root folder opens in File Explorer; double-click **startStar2D.bat** to run the Solar2D simulator.
-
-      > On Windows, the Kwik exporter (UXP extension) cannot open Solar2D.exe automatically.
-
-      <img src="./img/2025-07-17-16-22-04.png" width="600" class="popup-image">
-
-    When the Solar2D Simulator opens, use Window > View As to change the skin to Kwik Editor Landscape or Portrait.
-
-    <img src="./img/2025-03-23-20-47-38.png" width="600" class="popup-image">
+# kwik-dev-journey — the Journey Store
+
+A Solar2D + [Kwik 5](https://github.com/Kwik-Dev/kwik5-document) app. It shows one **latest journey**
+(a self-contained HTML report and an MP4 recording of the same run), a **paid archive** of older
+journeys, and a **full-screen viewer** that plays either file from the device.
+
+Media is not bundled for old journeys: the app fetches a small `catalog.json`, then downloads a
+journey's `journey.html` / `journey.mp4` into `Application Support` and verifies size (and sha256
+where it is affordable). The bytes come from **Cloudflare R2 behind a Worker**, so paid media fails
+closed: no media token, no file.
+
+- One catalogue, many **sets** (Cloud sandbox, Fixtures, …) and **languages** (en, ja).
+- Entitlement: `iap_badger` on store builds, Polar licence keys on direct-download builds.
+- The app is the client only. Everything that ships media lives in `Scripts/` and `Server/`.
+
+> **What is real today.** The app, the publisher and the dev server work; the Cloudflare **Worker is
+> not written yet** (`Server/journey-api/` is a contract, not code — see
+> [`Phase 7`](docs/JOURNEY-STORE-PLAN.md)). Local development and the whole client are complete.
+> Read [`docs/JOURNEY-STORE-HANDOFF.md`](docs/JOURNEY-STORE-HANDOFF.md) before planning a release.
 
 ---
 
- ### Active Document
+## Contents
 
-<img src="./img/2025-07-14-13-19-35.png" width="600" class="popup-image">
-
-  - **Validate Name & Opacity**
-
-    Japanese katakana is converted to alphabet.
-
-    Opacity zero is adjusted because Photoshop does not export transparent layers as PNG.
-
-  - **Export Code**
-
-    Only exports Lua files.
-
-  - **Skip scenes:** Useful if you open a PSD file not in the list of Photoshop files.
-
-      If unchecked, the scenes (pages) index is always updated with the list of Photoshop files (default behavior).
-
-  - **Export Images**
-
-    - (Optional) Hold the Shift key
-
-      Only exports the single selected layer when using **Export images** in Active Document.
-
-    - Layer names starting with "-" (hyphen) are ignored when exporting code & images.
-
- ### Layer Groups
-
-<img src="./img/2025-07-14-13-20-09.png" width="600" class="popup-image">
-
-  - **Unmerge**
-
-    Select a layer group in the Layer panel to export each child layer individually.
-
-  - **Cancel**
-
-    Cancel Unmerge.
-
-  - **Refresh**
-
-    If there is a subfolder with the same name as the layer group in App/book/assets/images/page, Unmerge is triggered. You can manually create subfolders and use the Refresh button.
+| path | what it is |
+| --- | --- |
+| `Solar2D/` | the app. `main.lua` picks the book (always `journey`) and the **target** |
+| `Solar2D/App/journey/` | the Kwik book: `latest`, `latest_landscape`, `archive` pages (exporter output) |
+| `Solar2D/custom/journey/` | the store: catalog, downloader, entitlement, header, archive, viewer, env tables |
+| `Solar2D/custom/config/env/` | `{dev,stage,prod}.lua` — public identifiers per target, **no secrets** |
+| `Scripts/` | `journey_publish.py` (package + upload), `journey_dev_server.py`, `dev_token.py`, `journey_import_sessions.py` |
+| `Server/journey-api/` | the Worker contract: bucket layout, routes, the token rule |
+| `fixtures/` | tiny committed journeys used by the dev lane and the tests |
+| `tests/` | the headless Lua suite (`lua tests/run.lua`) |
+| `docs/` | the design, requirements, plan, UI reference, known issues |
 
 ---
 
-For more details, see the [online documentation (WIP)](https://kwiksher.github.io/kwik5docs/get_started/index.html).
+## 1. Prerequisites
 
----
+| tool | why |
+| --- | --- |
+| macOS | the Simulator and the `kwik` CLI are macOS-only today |
+| **Solar2D / Corona Simulator** | runs the app. `kwik doctor` finds it |
+| **`kwik` CLI** ([kwik5-CLI](https://github.com/Kwik-Dev/kwik5-CLI)) | installs the Kwik modules, writes the project manifest, launches the Simulator |
+| Python 3 | the publisher, the dev server, the tests |
+| `rclone` (optional) | only if you upload to R2 by hand |
+| `wrangler` + a Cloudflare account (optional) | only for stage/production |
 
-## Step 3 – Solar2D Simulator > main.lua
-
-For development, set `main.lua` to development mode and `config.lua` to adaptive. For production (device build), switch to production mode and set `config.lua` to letterbox. In production, you don't need the Kwik editor, so don't use development mode.
-
-### config.lua
-
-For the final device build, change the scale to `"letterbox"`:
-
-scale = "adaptive" to "letterbox"
-
-```lua
-application = {
-  content =
-  {
-    fps = 60,
-    width = 320,
-    height = 480,
-    -- scale = "adaptive",
-    scale = "letterbox",
-    xAlign = "center",
-    yAlign = "center",
+```bash
+curl -fsSL https://raw.githubusercontent.com/Kwik-Dev/kwik5-CLI/main/install.sh | sh
+kwik doctor            # environment, project, release channel
 ```
 
-### main.lua
+## 2. Get a runnable checkout
 
-Change `env.mode = "development"` to `"production"`.
+`.kwik/` (the project manifest, gitignored) and `Solar2D/lua_modules/` (the Kwik plugin, gitignored)
+are **not in the repository**, so a plain clone cannot start. `kwik new --force` merges into an
+existing directory without overwriting anything and without creating a second commit:
 
-> Production mode does not load the Kwik editor.
+```bash
+git clone https://github.com/Kwik-Dev/kwik-dev-journey.git
+cd ..
+kwik new kwik-dev-journey --force     # writes .kwik/project.json, installs lua_modules + skins
+cd kwik-dev-journey
 
-Edit `env.props` to update the book and page names to match your project.
-
-> If the Kwik editor gives an error, try setting `env.restore = true` to recover with .bak files. Set it back to false after recovery.
-
-By default in development, `turnOffNativeVideo` is set to `true` (videos won't play). Set it to `false` to enable video playback.
-
-```lua
-local env = require("env")
-env.book   = "book"
-env.goPage = "landscape"
-env.lang   = ""
---
-env.restore = false
---
-env.mode = "development"
--- env.mode = "production"
--- env.mode = "debug" -- need kwik5-plugin src from kwiksher's repo
-
---
-if env.mode == "development" or env.mode == "debug" then
-  env.props = {
-    name = env.book,
-    editor = true,
-    gotoPage = env.goPage,
-    language = env.lang, -- empty string "" is for a single language project
-    position = {x = 0, y = 0},
-    gotoLastBook = false,
-    unitTest = false,
-    httpServer = false,
-    showPageName = true,
-    turnOffNativeVideo = true
-  }
-elseif env.mode == "production" then
-  env.props = {
-    name = env.book,
-    editor = false,
-    gotoPage = env.goPage,
-    language = env.lang, -- empty string "" is for a single language project
-    position = {x = 0, y = 0},
-    gotoLastBook = false,
-    unitTest = false,
-    httpServer = false,
-    showPageName = false,
-    turnOffNativeVideo = false
-  }
-end
---
---
-system.setTapDelay(0.2)
---
---
-if env.setPlugin(env.mode)  then
-  local kwik = require("kwiksher.kwik")
-  --
-  --display.setDefault( "background", 0.2, 0.2, 0.2, 0.1 )
-  kwik.useGradientBackground()
-  --
-
-  if env.restore and  kwik.restore() then
-    native.showAlert("kwik", "restored comment it out kwik.restore()")
-    return
-  end
-
-  kwik.setCustomModule(
-    "custom",
-    {
-      commands = {"myEvent"},
-      components = {
-        -- "align",
-        "myComponent",
-        "thumbnailNavigation",
-        "index"
-        -- "keyboardNavigation",
-      }
-    }
-  )
-  --
-  kwik.bootstrap(env.props)
-  --
-end
+kwik run .                            # Simulator; log: .kwik/logs/simulator.log
+kwik run . --follow                   # same, attached to the log
+kwik screenshot shot.png              # PNG of the Simulator's screen
 ```
 
+`kwik run` uses `Solar2D/main.lua`, which sets the book and the target:
+
+```lua
+env.book   = "journey"
+env.page   = "latest"
+env.mode   = "production"      -- device-skin runs: no editor chrome
+env.target = "dev"            -- dev | stage | prod   ← the only line a build changes
+```
+
+`env.target` selects `custom/config/env/<target>.lua` (API base, bucket's host, Polar mode, product
+ids, log level). `custom/journey/config.lua` refuses to boot on a mismatch: a `stage.lua` that
+forgot to rename itself, plain `http://` outside dev, or `mockEntitled` in prod.
+
+Every boot prints its geometry and then one line that answers "which environment, and is
+gating on?":
+
+```
+[journey] boot safe=375x734 at 0,44 · actual=375x812 at -0,-0 · plate=359x684 at 8,52
+[journey] boot schema=1 entries=2 entitled=false catalog=pending journeys=5 target=dev provider=apple mediaToken=true
+```
+
+**Screenshots and native views.** `kwik screenshot` cannot capture `native.newWebView` /
+`native.newVideo` (they are not in the scene graph), so a screenshot of the viewer shows the
+backdrop and the chips but not the movie. Use macOS `screencapture -x` for anything containing a
+native view, and crop to the Simulator window.
+
 ---
 
-### Update Kwik modules
+## 3. Test locally (no Cloudflare account)
 
-`update_kwik.sh` (Mac) and `update_kwik.bat` (Windows) fetch the latest release and overwrite the `lua_modules` folder in Solar2D.
+The dev lane is three pieces, and the layout of each matches production one-to-one — which is why the
+same client code runs against a folder, a `wrangler dev`, and R2.
 
-<img src="./img/2025-07-18-10-27-19.png" width="600" class="popup-image">
+```
+journey folder (html, mp4, thumb)
+        │  Scripts/journey_publish.py
+        ▼
+out/v1/                    ← byte-identical to the bucket
+        │  Scripts/journey_dev_server.py     (or: wrangler dev --local)
+        ▼
+http://127.0.0.1:8088/v1   ← apiBase for target "dev"
+        ▲
+        │  the app (env.target = "dev")
+```
 
-- https://github.com/Kwik-Dev/kwik5-project-template/releases
+### 3.1 Build the tree
 
+```bash
+# a fixture journey that is already committed
+Scripts/journey_publish.py --src fixtures/journeys/2026-01-01 --set fixtures --abbr FX
 
-you may check the current version by
+# real recordings from ~/GitHub/kwik5-siteground/docs/journey-*.{html,mp4}
+Scripts/journey_import_sessions.py                       # dry run: what would be imported
+Scripts/journey_import_sessions.py --import --publish    # copy + package + catalog
+```
 
-- Mac
+Two rules the publisher enforces:
 
-  ```
-  bash ./update_kwik.sh --version
-  ```
+* **`journeys/` is immutable.** Re-publishing an `id` whose bytes changed is refused — a correction is
+  a new id. `--force` exists for the dev loop only.
+* **The newest journey is the free one**, and it becomes the catalog's `latest`. Import in date
+  order; the last one imported is free and everything older lands in the paid archive.
 
-- Win
+### 3.2 Serve it
 
-  ```
-  ./update_kwik.bat --version
-  ```
+```bash
+Scripts/journey_dev_server.py                 # http://127.0.0.1:8088/v1/catalog
+Scripts/journey_dev_server.py --require-token # media 403 without ?t= (the R-50 rehearsal)
+```
 
-Without --version arg, it will fetch the latest version and set it to `./lua_modules/kwiksher`.
+`python3 -m http.server` is **not** enough: the client asks for `/v1/catalog` with no extension,
+sends `If-None-Match` and expects `304`, and resumes a killed download with `Range`/`If-Range` and
+expects `206`. The dev server answers all three.
+
+With `--require-token`, mint a token the way the Worker will:
+
+```bash
+export JOURNEY_DEV_TOKEN_SECRET=dev-only-not-a-secret
+Scripts/dev_token.py --id 2026-01-01 --ttl 31536000     # HS256, sub=id, scope=media
+```
+
+`custom/config/env/dev.lua` already carries a long-lived dev token, so the dev lane exercises the
+token path by default — a client that stops sending `?t=` fails here rather than silently in
+production.
+
+### 3.3 Run the app
+
+```bash
+kwik run .
+```
+
+Start on `latest`, switch sets with the header bar, tap `ARCHIVE`, tap a row to open a journey,
+`STORY` / `VIDEO` to switch surfaces, `CLOSE` to leave. The archive is locked until the store says
+otherwise; `mockEntitled = true` in `dev.lua` skips that for a local run of the archive (never ship
+it — prod refuses to boot with it).
+
+### 3.4 Scripted gates (how the screenshots are made)
+
+`Solar2D/main.lua` carries commented switches that drive a page or the viewer without a tap: the
+Simulator delivers no synthetic taps to Corona objects, so a gate calls the component's own API
+(`docs/JOURNEY-STORE-UI.md` §4.2b, `docs/KNOWN-ISSUES.md` §27):
+
+```lua
+-- env.journeyAutoNav = "archive"
+-- env.journeyAutoArchive = "viewer"        -- open the viewer, then switch to VIDEO
+-- env.journeyAutoViewerId = "cloud__en__2026-11-28"
+-- env.journeyCapture = "archive.png"
+```
+
+Leave them commented for a normal run: an uncommented switch makes every launch a scripted gate.
 
 ---
 
-## Book variants — what this template can build
+## 4. Tests
 
-A project can hold several **books** under `Solar2D/App/<book>/`, selected at
-runtime by `env.book` in `Solar2D/main.lua`. See [`docs/BOOK-VARIANTS.md`](docs/BOOK-VARIANTS.md)
-for the decision table and the shared contracts, and one doc per variant:
+```bash
+lua tests/run.lua                                  # 98 assertions: paths, catalog, fsm, providers, viewer
+python3 Scripts/tests/test_journey_publish.py      # 35 tests: the publisher's contracts
+Scripts/journey_publish.py --check                 # prove the whole tree before it ships
+kwik doctor                                        # environment + project + release channel
+```
 
-| variant | doc | what a page is |
-|---|---|---|
-| still (PSD) story book | [`docs/STILL-BOOK.md`](docs/STILL-BOOK.md) | composited still layers, no GPU |
-| video book | [`docs/VIDEO-BOOK.md`](docs/VIDEO-BOOK.md) | one flat-field clip per page, keyed at runtime |
-| cropped video book | [`docs/CROPPED-VIDEO-BOOK.md`](docs/CROPPED-VIDEO-BOOK.md) | a stack of per-character clips, each cropped to its character |
-| design book | [`docs/DESIGN-BOOK.md`](docs/DESIGN-BOOK.md) | a bench: one plugin mechanism per page, with evidence |
+The Lua suite runs the real modules against a fake filesystem and a fake Corona (display objects, an
+`enterFrame` registry, a video whose clock the test owns). What a screenshot cannot show — listener
+counts, what a drag suppresses, what survives `close` — is asserted there. The Simulator half is
+`docs/evidence/`.
 
-Agents: read [`SKILL.md`](SKILL.md) — it carries the contracts, the
-non-obvious `plugin.movie` / ogv-class traps, the verify gates, and how to run a
-book in the Simulator.
+The Worker's own suite (vitest + miniflare, `T-7.2`) does not exist yet.
 
-### How long a book takes
+---
 
-Three different clocks, and only the middle one is predictable. Measured on the
-reference project, `biscuit-comes-home`
-(https://github.com/Kwik-Dev/biscuit-comes-home), on an Apple M5 Pro with MPS,
-using `wan22-14b-i2v`, 512×288, 25 frames, 4 steps, for a **10-page book**:
+## 5. Publish content
 
-| variant | deterministic build | GPU / render | wall clock, 10 pages |
-|---|---|---|---|
-| **still** (`<book>`) | `build_book.sh --check` **6.3 s**; full rebuild adds the PSD write pass | none to play back — art is generated once (~1 min per still, Z-Image Turbo 768×768 / 9 steps) | minutes of build; the art is the cost |
-| **video** (`<book>-video`) | `video_stories.py --check` **0.4 s**; `--app` emits 110 files in **0.3 s** | **1 clip per page**, measured **111 s median / 113 s mean / 121 s max** per clip, + ~2–6 s encode | **≈ 20 min** (10 × 113 s + encodes) |
-| **cropped video** (`<book>-video-cropped`) | same emit, **0.12 s** for the cropped book alone | **1 clip per character**: ~2.1 clips/page on the reference book → **21 clips ≈ 40 min** render + encodes | **≈ 45 min**; a 3-cast page alone is ~6 min |
-| **design** (`<book>_design`) | `design_build.sh --check` **4.1 s** | none — it is a plugin bench | **≈ 1 min** per rebuild |
+The publisher writes the bucket layout directly, so publishing is the same operation locally and in
+production:
 
-Per-clip figures are the real distribution from a 18-take batch (min 110 s,
-median 111 s, mean 113 s, max 121 s), so budget **~1.9 min per clip** and round up.
+```
+out/v1/catalog.json                          ← the one object that is replaced
+out/v1/journeys/<set>/<lang>/<id>/meta.json  ← immutable media
+out/v1/journeys/<set>/<lang>/<id>/journey.html
+out/v1/journeys/<set>/<lang>/<id>/journey.mp4
+out/v1/thumbs/<set>/<lang>/<id>.jpg         ← public shop window, outside journeys/
+```
 
-Add, for every page you intend to claim done:
+```bash
+Scripts/journey_publish.py --check                       # validate every journey in the tree
+Scripts/journey_publish.py --src out/2026-12-01 --date 2026-12-01 \
+    --set cloud --abbr CS --set-title "Cloud sandbox" \
+    --base-url https://journeys.kwiksher.com/v1          # ← the host the app will call
+```
 
-* **Simulator verification ≈ 15 s per page** — relaunch, wait for the page to
-  settle, capture, read the console. A 10-page check is ~2.5 min.
-* **Re-renders.** A clip you dislike costs another 113 s; a prompt change that
-  affects a whole page's cast costs the whole page again. Budget one full pass of
-  redo per book and you will not be surprised.
+**`--base-url` is per target.** A prod tree published with the dev base URL sends every device to
+`127.0.0.1`; `--check` proves roles and sizes, not that the host is right.
 
-What does **not** drive the time: encoding (seconds), the Kwik book emission
-(under a second for 110 files), and the gates. If a build feels slow, it is the
-model, the art, or the human — not the pipeline.
+Upload is `rclone`, and the credentials are environment-only (never an argument, never a file in the
+repo):
 
-Caveats: these are local-MPS numbers. On a GPU host the delivery profile
-(`wan22-5b`, 1280×720, 97 frames, 30 steps) changes both the per-clip cost and
-the quality; measure once there before planning a schedule.
+```bash
+export JOURNEY_RCLONE_REMOTE=r2          # an rclone remote holding the R2 key
+export JOURNEY_R2_BUCKET=journey-media   # or journey-media-stage
 
-## What this repository is
+Scripts/journey_publish.py --upload --dry-run    # prints the three commands
+Scripts/journey_publish.py --upload              # refuses to run if --check fails
+```
 
-The **skeleton** every new book starts from: `Solar2D/` config and build settings, the page tree wire
-format, the Photoshop structure. `kwik new` clones it (branch `main`, the default), strips `.git`, `.github/`,
-`img/` and `UXP/kwik-exporter/`, installs the modules, and writes the project manifest.
+The three commands are deliberate: `journeys/` and `thumbs/` go up with `--immutable` (a path is
+never overwritten), and `catalog.json` is the one `copyto` with `Cache-Control: no-cache`.
 
-## Releases
+> `docs/JOURNEY-STORE-ENVIRONMENTS.md` §5 still describes `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` /
+> `R2_SECRET_ACCESS_KEY` and a `--env` flag. The shipped script reads
+> `JOURNEY_RCLONE_REMOTE` + `JOURNEY_R2_BUCKET` and has no `--env`; trust the script until the doc is
+> reconciled.
 
-A release is a tag `YYYYMMDD-NN` plus `version.txt` and a source archive — **not** a built artifact.
-`kwik new` reads the tag; `requires.cli` in `version.txt` is a floor an older CLI refuses to install.
-The template ships no `Scripts/` (D19): every script lives in `kwik`.
+---
+
+## 6. Cloudflare for stage and production
+
+Three targets, one code path — `docs/JOURNEY-STORE-ENVIRONMENTS.md` is the authority, this is the
+operational summary.
+
+```
+device ── https ──► journeys.kwiksher.com   (stage: journeys.stage.kwiksher.com)
+                        │  custom domain → Worker  (AD-16)
+                        ▼
+                   Worker journey-api  ── R2 binding ──►  bucket journey-media (private)
+                        │                                   bucket journey-media-stage
+                        │  /v1/catalog        public, ETag + 304
+                        │  /v1/thumbs/…      public, cacheable
+                        │  /v1/journeys/…    ?t= required, else 403; HEAD + Range
+                        └  /v1/entitlement/…  mints the media token
+```
+
+The bucket has **no public URL** — not `r2.dev`, not a public-bucket domain. The Worker reaches it
+through a binding, so there is no key to leak, and the media rule fails closed.
+
+### 6.1 What you create in the dashboard
+
+| thing | stage | prod |
+| --- | --- | --- |
+| R2 bucket | `journey-media-stage` | `journey-media` |
+| public access | **off** (`r2.dev` disabled, no custom domain on the bucket) | **off** |
+| Worker | `journey-api`, env `stage` | `journey-api`, default env (`[env.production]` if you use one) |
+| custom domain | `journeys.stage.kwiksher.com` | `journeys.kwiksher.com` |
+| API base in the app | `https://journeys.stage.kwiksher.com/v1` | `https://journeys.kwiksher.com/v1` |
+| `*.workers.dev` | fallback only (`OQ-9`) | fallback only — never the shipped `apiBase` |
+
+The hostname is part of the app's contract: `apiBase` ships inside the binary, so a custom domain is
+what lets you re-point the backend later without an App Store release.
+
+### 6.2 The Worker (to be written — Phase 7)
+
+`Server/journey-api/README.md` is the contract it has to satisfy; `wrangler.toml` does not exist yet.
+The environment split is wrangler environments, not dotenv files:
+
+```toml
+# Server/journey-api/wrangler.toml
+name = "journey-api"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "journey-media"
+
+[env.stage]
+[[env.stage.r2_buckets]]
+binding = "BUCKET"
+bucket_name = "journey-media-stage"
+```
+
+| variable | kind | dev | stage | prod |
+| --- | --- | --- | --- | --- |
+| `ALLOW_OPEN_MEDIA` | var | `"true"` (local harness only) | absent | absent |
+| `SIGNING_SECRET` | secret | optional | required | required |
+| `POLAR_ACCESS_TOKEN` | secret | optional | sandbox | live |
+| `POLAR_WEBHOOK_SECRET` | secret | optional | sandbox | live |
+| `POLAR_ORGANIZATION_ID` | var | placeholder | sandbox org | live org |
+| `APPLE_KEY_ID` / `ISSUER_ID` / `PRIVATE_KEY` | secret | – | sandbox | live |
+| `PLAY_SERVICE_ACCOUNT_JSON` | secret | – | – | when Android ships |
+
+```bash
+cd Server/journey-api
+wrangler secret put SIGNING_SECRET --env stage      # never in wrangler.toml, never in the app
+wrangler deploy --env stage
+wrangler dev --local --port 8787                    # reads .dev.vars (gitignored)
+```
+
+`ALLOW_OPEN_MEDIA=true` is the one flag that turns the token check off; it belongs in a local
+`.dev.vars` and nowhere else. To exercise the token path locally:
+
+```bash
+cd Server/journey-api
+printf 'ALLOW_OPEN_MEDIA=true\n' > .dev.vars
+npx wrangler dev --local --port 8787
+# then: apiBase = "http://127.0.0.1:8787/v1", mediaToken = true
+```
+
+### 6.3 Stage before production, always
+
+```bash
+# 1. tree, for the stage host
+Scripts/journey_publish.py --src out/2026-12-01 --set cloud --abbr CS \
+    --base-url https://journeys.stage.kwiksher.com/v1
+Scripts/journey_publish.py --check
+
+# 2. upload to the stage bucket
+export JOURNEY_RCLONE_REMOTE=r2 JOURNEY_R2_BUCKET=journey-media-stage
+Scripts/journey_publish.py --upload
+
+# 3. app on stage
+#    Solar2D/main.lua: env.target = "stage"   →  kwik run .
+```
+
+A journey that goes to prod without a stage pass has never been fetched by a device.
+
+### 6.4 Promotion checklist
+
+```
+[ ] journey_publish.py --check exits 0
+[ ] catalog.json in its bucket lists the new id, `latest` points at a real entry
+[ ] curl -I https://<host>/v1/catalog                    → ETag present
+[ ] curl -I https://<host>/v1/thumbs/<id>.jpg            → 200 without a token
+[ ] curl -I https://<host>/v1/journeys/<id>/journey.mp4  → 403 without a token
+[ ] app on stage: entitle → download → view → rotate → offline reopen
+[ ] app on prod:  the same, plus one restore on a clean install
+[ ] no new secret in `git status`, in the app bundle, or in `wrangler.toml`
+```
+
+The two switches that must never reach a shipped build are `mockEntitled = true` and a missing
+`mediaToken`; `prod.lua` has both locked, and the boot asserts them.
+
+### 6.5 What the app needs before a production build
+
+Edit `Solar2D/custom/config/env/prod.lua` (public identifiers only, never a secret):
+
+* `apiBase` — the custom domain.
+* `polarOrgId` — the real organisation UUID (it is a placeholder in the repo).
+* `products.polar` — the live product id; `products.apple` / `.google` must match the store listing.
+* leave `mediaToken = true`, `mockEntitled = false`, `verifyAll = false`, `logLevel = "warn"`.
+
+---
+
+## 7. Build for a device
+
+```bash
+kwik icon check                 # sizes, the iOS no-alpha rule
+kwik icon install               # copy into Solar2D/ (Icons, launch, splash)
+```
+
+Then in `Solar2D/`:
+
+```lua
+-- config.lua: an adaptive stage is for the desktop Simulator; a device build is letterboxed
+scale = "letterbox"
+```
+
+```lua
+-- main.lua
+env.mode   = "production"       -- no editor chrome, no Kwik editor
+env.target = "prod"             -- or "stage" while testing
+```
+
+Four things in `Solar2D/build.settings` are template defaults and must be fixed before you ship:
+
+| key | now | what it needs |
+| --- | --- | --- |
+| `android.usesPermissions` | `INTERNET` is **commented out** | uncomment it — without it every catalog fetch and download fails on device |
+| `iphone.plist.CFBundleDisplayName` / `CFBundleName` | `"MyApp"` / `"NyApp"` | the app's name |
+| bundle id | set at build time in Solar2D's dialog | must match the store listing and the ids in `custom/journey/config.lua` (`M.BUNDLE`, `M.PRODUCT`, `M.ITEM`) |
+| `com.android.vending.BILLING` | commented | uncomment once Android IAP ships (`OQ-6`) |
+
+Orientations are already right: `portrait`, `landscapeLeft`, `landscapeRight` — `portraitUpsideDown`
+is deliberately absent, because it is not a layout this book has.
+
+Build through the Solar2D Simulator's *Build → iOS/Android* as usual, or your CI's Solar2D tooling.
+The app is iOS-first; Android is a decision still open (`OQ-6`).
+
+The pages under `Solar2D/App/journey/` are the Photoshop exporter's output — do not hand-edit them.
+`kwik new` put the exporter at `UXP/com.kwiksher.kwik5.exporter_PS.ccx`; double-click it once to
+install it into Photoshop.
+
+---
+
+## 8. When it breaks
+
+| symptom | cause / fix |
+| --- | --- |
+| `kwik: . is not a kwik project` | no `.kwik/project.json` — run `kwik new <dir> --force` from the parent (see §2) |
+| blank `latest` page, no error | the page came back from the page cache without its layers re-running (`KNOWN-ISSUES` §22) — fixed in `custom/journey/native_dir.lua`; check you are not on an old build |
+| movie/report drawn in the wrong place | native views are centre-addressed and cannot be resized after create (`KNOWN-ISSUES` §19, §23); a rotation rebuilds, it never re-lays-out |
+| viewer shows the page behind the movie | the backdrop must cover the **safe** content area, and the page's own chip row is hidden while the viewer is open (`JOURNEY-STORE-UI.md` §4.0, `KNOWN-ISSUES` §26) |
+| download 403 in the dev lane | token required: run the dev server with `--require-token` **and** keep `mediaToken = true` in `dev.lua` |
+| store never unlocks in the Simulator | `iap_badger` debug mode fakes the purchase; the inventory file is `journey_store.txt` in `Documents` (`KNOWN-ISSUES` §15) |
+| catalog fetch fails, app still works | the embedded/bundled journey is the fallback; `catalog=error reason=network` in the boot log is the clue |
+
+The full list is [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md), each entry measured rather than
+guessed.
+
+---
+
+## 9. Reading order
+
+1. [`docs/JOURNEY-STORE-REQUIREMENTS.md`](docs/JOURNEY-STORE-REQUIREMENTS.md) — what must be true.
+2. [`docs/JOURNEY-STORE-DESIGN.md`](docs/JOURNEY-STORE-DESIGN.md) — how it is built, §4 data contracts,
+   §11 security, §12 publishing.
+3. [`docs/JOURNEY-STORE-ENVIRONMENTS.md`](docs/JOURNEY-STORE-ENVIRONMENTS.md) — dev / stage / prod.
+4. [`docs/JOURNEY-STORE-UI.md`](docs/JOURNEY-STORE-UI.md) — regions, numbers, screens.
+5. [`docs/JOURNEY-STORE-PLAN.md`](docs/JOURNEY-STORE-PLAN.md) — tasks, including Phase 7's Worker.
+6. [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md) — the traps, with evidence.
+7. [`SKILL.md`](SKILL.md) — the book/pipeline contracts (pages, video, ogv, verification gates).
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
-Questions about *using* Kwik belong in the manual: https://github.com/Kwik-Dev/kwik5-document. A vulnerability goes
+[`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Questions about
+*using* Kwik belong in the manual: https://github.com/Kwik-Dev/kwik5-document. A vulnerability goes
 to [`SECURITY.md`](SECURITY.md), never to a public issue.
 
 ## Licence
 
-MIT — see [`LICENSE`](LICENSE). Everything the customer runs is free and open source (D2). The paid
-product is **Kwik Cloud**: GPU time and the credit ledger, the one part a laptop cannot fake (D3).
+MIT — see [`LICENSE`](LICENSE).
