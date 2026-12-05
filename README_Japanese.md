@@ -2,12 +2,12 @@
 
 Solar2D + [Kwik 5](https://github.com/Kwik-Dev/kwik5-document) のアプリです。**最新のジャーニー**
 （自己完結した HTML レポートと、同じ内容を録画した MP4）と、**有料アーカイブ**（過去のジャーニー）、
-そして端末内のファイルを全画面で再生する**ビューア**を表示します。
+そして端末内のファイルを全画面で再生する**ビューア**が用意されています。
 
-古いジャーニーのメディアは同梱しません。アプリは小さな `catalog.json` を取得し、選ばれたジャーニーの
+クラウドにアーカイブされているジャーニーのメディアはダウンロード可能です。アプリは小さな `catalog.json` を取得し、選ばれたジャーニーの
 `journey.html` / `journey.mp4` を `Application Support` にダウンロードして、サイズ（可能なら sha256）を
-検証します。実体は **Cloudflare R2（Worker 経由）** にあり、有料メディアはフェイルクローズです。
-メディアトークンが無ければファイルは返りません。
+検証します。実体は **Cloudflare R2（Worker 経由）** にあり、有料メディアとして表示されています。
+メディアトークンを購入することでファイルはダウンロード可能となります。
 
 - 1 つのカタログに複数の**セット**（Cloud sandbox / Fixtures …）と言語（en / ja）。
 - 購入判定: ストアビルドは `iap_badger`、直接ダウンロード版は Polar のライセンスキー。
@@ -296,9 +296,11 @@ Scripts/journey_publish.py --upload              # --check が失敗すると実
 ### 6.2 Worker（Phase 7 で実装予定）
 
 `Server/journey-api/{wrangler.toml,src/index.ts,tests/}` として実装済みで、stage にはデプロイ済みです
-（Miniflare の実際の R2 バインディングに対するテスト 13 件）。未実装は entitlement エンドポイント
-（`T-7.6`）とレート制限（`T-7.4`）です。環境の分離は dotenv ファイルではなく wrangler の
-environment で行います。
+（Miniflare の実際の R2 バインディングに対するテスト 13 件）。Worker にあるのは catalog・thumbs・
+トークン付きメディアの 3 ルートだけで、entitlement エンドポイント、レート制限、CORS、デプロイ
+パイプラインは未実装です。何が何を止めているかは
+[`Server/journey-api/README.md`](Server/journey-api/README.md#not-implemented-yet) に一覧があります。
+環境の分離は dotenv ファイルではなく wrangler の environment で行います。
 
 ```toml
 # Server/journey-api/wrangler.toml

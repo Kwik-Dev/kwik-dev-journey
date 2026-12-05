@@ -118,8 +118,23 @@ bucket: catalog `200` + `etag` + `304` on the conditional, thumb `200 image/jpeg
 without a token (and `403` for a token minted for another id, an expired one, a forged signature,
 or the wrong scope — `npm test` asserts all of those).
 
-## What is left
+## Not implemented yet
 
-`T-7.4` rate limits, `T-7.6` the Polar entitlement endpoint (which is where a media token should be
-minted instead of shipping a long-lived one), `T-8.1` the Apple one, and the bucket-level settings
-that are not in code: both buckets private, no `r2.dev` subdomain, no public bucket URL.
+The routes above are the whole Worker: one binding, three shapes, no state. Everything a real
+storefront adds on top of that is still missing, in rough order of what blocks what:
+
+| | not built | what it blocks |
+| --- | --- | --- |
+| `POST /v1/entitlement/polar` | validate a Polar licence key, mint a short-lived media token (`T-7.6`). Today a token is static, minted by hand and kept in `stage_tokens.lua` | the first honest purchase on a direct build; retiring the whole static-token stopgap |
+| `POST /v1/entitlement/apple` | verify the StoreKit 2 JWS (signature chain, `bundleId`, `productId`, `inAppOwnershipType`) and mint the same token (`T-8.1`) | an App Store build that can download anything it sold |
+| rate limits | per-IP and per-token limits, `429`, Workers Logs are on but nothing counts (`T-7.4`) | surviving a catalog flood or a leaked token being scraped |
+| CORS | `OPTIONS` + `Access-Control-Allow-Origin` on catalog, thumbs and media; a preflight currently gets `405` | the web viewer (`DESIGN` §20) — the one sibling this API is supposed to serve |
+| `If-Range` validation | the client sends `Range` + `If-Range`; the Worker answers `206` without checking the validator, so a resumed transfer could splice bytes from a replaced object | strictly correct resumes (harmless today: `journeys/` is immutable, `A-3`) |
+| token revocation / short expiry | rotating `SIGNING_SECRET` is the only lever, and it invalidates every token at once; a static token lives a year | per-device revocation, and any expiry shorter than "rebuild the app" |
+| server-side download ledger | `index.json` records what a device holds; the Worker knows nothing about it | per-account download state, "restore my library on a new phone" |
+| structured errors | `404`/`403`/`405` are plain text; no JSON error shape, no request ids | debugging a device report without reproducing it |
+| deploy pipeline | `wrangler deploy` by hand, no CI job, no custom domain (no zone — `OQ-9`), production Worker not deployed | shipping without a laptop in the loop |
+| bucket settings | both buckets private, no `r2.dev` subdomain, no public bucket URL — configured by hand in the dashboard, asserted by nothing | a re-provisioned bucket quietly becoming public (`R-50`) |
+
+The `cloud` and `journal` sets are served from this Worker today; the *storefront* around them —
+entitlement, limits, and the web sibling — is what the table above still owes.

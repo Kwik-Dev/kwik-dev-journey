@@ -320,8 +320,10 @@ zone is the upgrade path; doing it before a public launch is much cheaper than a
 ### 6.2 The Worker (to be written — Phase 7)
 
 It is written and deployed for stage: `Server/journey-api/{wrangler.toml,src/index.ts,tests/}`, 13
-tests against a real Miniflare R2 binding. What is still missing there is the entitlement endpoint
-(`T-7.6`) and rate limits (`T-7.4`). The environment split is wrangler environments, not dotenv
+tests against a real Miniflare R2 binding. Three routes are the whole Worker — catalog, thumbs,
+token-gated media — so the entitlement endpoints, rate limits, CORS and the deploy pipeline are
+still missing; [`Server/journey-api/README.md`](Server/journey-api/README.md#not-implemented-yet)
+lists them with what each one blocks. The environment split is wrangler environments, not dotenv
 files:
 
 ```toml
