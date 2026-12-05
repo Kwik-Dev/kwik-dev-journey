@@ -914,3 +914,21 @@ which is why this can work at all.
 **Not verified on a device yet** — the iPad run that follows the next successful build is the test.
 If it still fails, the log line to look for is `module 'kwiksher.kwik' not found` versus a
 `no lua_modules.…` string, which says whether the flattened name is where this assumes.
+
+**31b. The vendor loader arrived one require too late.** The first device build with the loader still
+failed on `nanostores`:
+
+```
+resource (nanostores.lu) does not exist in archive
+    no file '…/Kwik-Dev Journey.appcustom/journey/vendor/nanostores.lua'
+```
+
+`custom/journey.lua` required `custom.journey.stores` at **module load**, and `stores.lua` requires
+`nanostores` at *its* module load — so the loader installed inside `boot()` was registered after the
+require that needed it. It is now installed at module scope, above the first `require`, which is where a
+dependency that loads with the module has to be resolved. The same error also shows the separator bug:
+`pathForFile("")` has no trailing `/` on a device, so `resourceRoot .. "custom/journey/vendor/?.lua"`
+produced `…Journey.appcustom/…`; the entry spells the separator out now.
+
+Lesson worth keeping: a device-only failure has to be fixed at the same *phase* as the code that
+triggers it. Module-load requires cannot be repaired from `boot()`.

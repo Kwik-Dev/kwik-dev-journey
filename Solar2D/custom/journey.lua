@@ -16,6 +16,48 @@
 --        7. stores canary + rows$      the grid's data, before any UI exists
 --        8. sync()                     conditional GET /v1/catalog, one timer later
 
+-- The vendored libraries have to be reachable *before* the requires below run: `stores` requires
+-- `nanostores` at load time, which is what makes this a module-scope concern rather than part of
+-- `boot()` (it used to live there, and arrived one require too late).
+--
+-- In the Simulator the vendored tree resolves through package.path. A device build has no .lua files
+-- at all — every script is packed into resource.corona-archive under its flattened name — so
+-- `require("nanostores")` asks the archive for nanostores.lu while the file is
+-- custom.journey.vendor.nanostores.lu, and the vendored library's own `require("lib.…")` calls are
+-- custom.journey.vendor.nanostores.lib.….lu. Map both onto their packed names; the loader is never
+-- consulted in the Simulator.
+--
+-- `pathForFile("")` has no trailing separator on a device (it has one in the Simulator), which is why
+-- the entry below spells the separator out: without it the path came out as
+-- "…/Kwik-Dev Journey.appcustom/journey/vendor/?.lua".
+package.path = (system.pathForFile("", system.ResourceDirectory) or "") .. "/custom/journey/vendor/?.lua;"
+  .. package.path
+
+if system.getInfo("environment") ~= "simulator" then
+  local loaders = package.loaders or package.searchers
+  if loaders then
+    local traced = 0
+    loaders[#loaders + 1] = function(name)
+      if type(name) ~= "string" or #name > 64 then return "\n\tno vendor fallback" end
+      local packed
+      if name == "nanostores" or name:sub(1, 11) == "nanostores." then
+        packed = "custom.journey.vendor." .. name
+      elseif name:sub(1, 4) == "lib." then
+        packed = "custom.journey.vendor.nanostores." .. name
+      else
+        return "\n\tno vendor fallback for " .. name
+      end
+      local ok, module = pcall(require, packed)
+      if traced < 20 then
+        traced = traced + 1
+        print(string.format("[vendor] %s -> %s", name, ok and "ok" or "missing"))
+      end
+      if ok and module ~= nil then return function() return module end end
+      return "\n\tno packed " .. packed
+    end
+  end
+end
+
 local config = require("custom.journey.config")
 local paths = require("custom.journey.paths")
 local index_json = require("custom.journey.index_json")
@@ -63,40 +105,8 @@ function J.boot(options)
   --    it through `createDerived` — so the shim has to exist before the first store, not after.
   -- nanostores is vendored because `Solar2D/lua_modules/` is gitignored (T-2.7). Its generated
   -- files require each other as `lib.*`, so the vendored directory goes on package.path once.
-  local resourceRoot = system.pathForFile("", system.ResourceDirectory)
-  -- `pathForFile("")` has no trailing separator on a device (it did on the Simulator), so the vendored
-  -- path came out as `…/Kwik-Dev Journey.appcustom/…` and found nothing either way.
-  package.path = resourceRoot .. "/custom/journey/vendor/?.lua;" .. package.path
-
-  -- On a device there are no .lua files to find: every script is packed into resource.corona-archive
-  -- under its flattened name, so `require("nanostores")` asks for nanostores.lu while the file is
-  -- custom.journey.vendor.nanostores.lu, and the vendor's own `require("lib.…")` calls are
-  -- custom.journey.vendor.nanostores.lib.….lu. Map both onto their packed names; in the Simulator the
-  -- package.path entry above resolves them and this loader is never consulted.
-  if system.getInfo("environment") ~= "simulator" then
-    local loaders = package.loaders or package.searchers
-    if loaders then
-      local traced = 0
-      loaders[#loaders + 1] = function(name)
-        if type(name) ~= "string" or #name > 64 then return "\n\tno vendor fallback" end
-        local packed
-        if name == "nanostores" or name:sub(1, 11) == "nanostores." then
-          packed = "custom.journey.vendor." .. name
-        elseif name:sub(1, 4) == "lib." then
-          packed = "custom.journey.vendor.nanostores." .. name
-        else
-          return "\n\tno vendor fallback for " .. name
-        end
-        local ok, module = pcall(require, packed)
-        if traced < 20 then
-          traced = traced + 1
-          print(string.format("[vendor] %s -> %s", name, ok and "ok" or "missing"))
-        end
-        if ok and module ~= nil then return function() return module end end
-        return "\n\tno packed " .. packed
-      end
-    end
-  end
+  package.path = system.pathForFile("", system.ResourceDirectory) .. "/custom/journey/vendor/?.lua;"
+    .. package.path
 
   if rawget(_G, "setTimeout") == nil then
     _G.setTimeout = function(_, fn, milliseconds)
