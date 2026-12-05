@@ -359,7 +359,7 @@ A journey that goes to prod without a stage pass has never been fetched by a dev
 `downloader.lua` derives it from the catalog path. Measured loop, 2026-12-05 — `target=stage`,
 `catalog=fetched sets=2 journeys=2`, then `meta 839 B / html 1054 B / mp4 17071 B`, all
 `verified=true`, `fsm … → complete` (`docs/KNOWN-ISSUES.md` §28, evidence
-`docs/evidence/journey-store/stage-archive-downloaded.png`).
+`docs/evidence/journey-store/stage-archive-real-journeys.png`).
 
 ### 6.4 Promotion checklist
 

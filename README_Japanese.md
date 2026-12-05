@@ -357,7 +357,7 @@ stage を通さずに本番へ出たジャーニーは、実機に一度も取�
 `downloader.lua` はカタログのパスからそれを取り出します。2026-12-05 の実測: `target=stage`、
 `catalog=fetched sets=2 journeys=2`、続いて `meta 839 B / html 1054 B / mp4 17071 B` がすべて
 `verified=true` で `fsm … → complete`（`docs/KNOWN-ISSUES.md` §28、証拠画像
-`docs/evidence/journey-store/stage-archive-downloaded.png`）。
+`docs/evidence/journey-store/stage-archive-real-journeys.png`）。
 
 ### 6.4 昇格チェックリスト
 

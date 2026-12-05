@@ -93,10 +93,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="drop a journey's token")
     args = parser.parse_args(argv)
 
-    secret = read_secret(args.secret_from)
-    if not secret:
-        print("set JOURNEY_DEV_TOKEN_SECRET or pass --secret-from .env.stage", file=sys.stderr)
-        return 2
+    # --remove needs no key: dropping a line out of an env table is not a signing operation.
+    secret = None
+    if not (args.remove and not args.id and not args.check):
+        secret = read_secret(args.secret_from)
+        if not secret:
+            print("set JOURNEY_DEV_TOKEN_SECRET or pass --secret-from .env.stage", file=sys.stderr)
+            return 2
 
     match = BLOCK.search(args.stage.read_text())
     if not match:

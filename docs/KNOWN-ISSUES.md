@@ -727,6 +727,18 @@ GET /v1/journeys/fixtures/en/2026-01-01/journey.mp4   403   (no ?t=)
 key every media request is `403`, including a correctly addressed one. Setting it is the last step
 before the stage app can download.
 
+**The bucket now carries the real journeys, not the smoke tests** (2026-12-05). `journey-media-stage`
+holds the `cloud` set only — `2026-11-28` (34.0 MB, 1:27, the latest and therefore free) and
+`2026-11-24` (33.7 MB, 1:31, paid) — both produced from this project's own recorded sessions in
+`fixtures/sessions/`. Everything under `fixtures/` and the `cloud/en/2026-12-05` smoke test were
+deleted from the bucket, the catalog republished, and the Simulator's demo downloads removed through
+`journey().delete` so the device matches the store: `latest` renders *cloud-sandbox, almost ready for
+the beta*, the archive lists both rows (`UPDATE` on the latest, `LOCKED` on 2026-11-24 — the paywall
+doing its job), evidence `stage-latest-real-journey.png` and `stage-archive-real-journeys.png`.
+
+`devTokens` is empty again until the two real ids are minted (`Scripts/stage_token.py --id
+2026-11-24 --id 2026-11-28`); the tokens for the deleted ids were removed rather than left to rot.
+
 **The stage loop, end to end** (2026-12-05, same Worker, `SIGNING_SECRET` set, one static stage token
 per journey). A fixture published as `cloud/en/2026-12-05`, uploaded to `journey-media-stage`, and
 downloaded by the app with `env.target = "stage"`:
@@ -744,8 +756,8 @@ thumb             id=cloud__en__2026-12-05 ok
 ```
 
 No `403`, so the client attached `?t=` — the logged URL is the one *before* the token is appended
-(`remote.with_token` adds it at transfer time), which is also why the log never leaks it. Screenshot:
-`docs/evidence/journey-store/stage-archive-downloaded.png`.
+(`remote.with_token` adds it at transfer time), which is also why the log never leaks it. Screenshot at the
+time: `stage-archive-downloaded.png` (removed with the smoke-test journey).
 
 The token is per journey because the Worker compares `sub` to the id in the path: `stage.lua` carries
 a `devTokens` table keyed by the **path** id (`2026-12-05`), not the namespaced record key
