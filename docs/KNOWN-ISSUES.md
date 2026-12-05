@@ -865,6 +865,22 @@ code runs in the Simulator.
 the rsync copy step ran with its hardcoded `--exclude='**/*.lua'`, the compiler never produced a single
 `.lu`, and the app has nothing to run.
 
+**Measured on the built app** (2026-12-05, the `.app` the iPad ran): the scripts are not loose files at
+all. A device build compiles them into **one packed archive**, `resource.corona-archive` (4.2 MB,
+magic `rac\x01`), whose entry names are the flattened module names:
+
+```
+main.lu                    env.lu
+lua_modules.kwiksher.kwik.lu
+lua_modules.kwiksher.kwik.components.kwik.layer_video.lu
+custom.journey.lu          custom.journey.providers.apple.lu
+```
+
+So `io.open` / `loadfile` can never reach a module — the first attempt at this fix used exactly that,
+and the shim's own string constants are visible inside the archive, i.e. the build *did* include it and
+it still could not work. The retry has to be a `require` of the prefixed name, which then has to stop
+the plugin's loader from re-prefixing what it gets back.
+
 *2. Even a successful build puts the plugin's modules where nothing looks.* The packager compiles each
 script and **flattens its directory into the file name** (`Rtt_PlatformAppPackager.cpp`,
 `CompileScriptsInDirectory`): `lua_modules/kwiksher/kwik.lua` becomes `lua_modules.kwiksher.kwik.lu` at
@@ -880,15 +896,20 @@ WARNING: Cannot create path for resource file 'lua_modules.kwiksher.kwik.env.lu'
 ```
 
 **Fix (2).** `Solar2D/env.lua` appends one loader at the *end* of the chain, so it is consulted only
-after every normal loader has failed (in the Simulator it never runs). It loads
-`lua_modules.<name>.lu` itself — and the unflattened `lua_modules/<name>.lu` in case a packager ever
-keeps the directories — with `loadfile`, probing with `io.open` because `system.pathForFile` logs a
-warning for every miss.
+after every normal loader has failed (in the Simulator it never runs). For names in the plugin's
+namespace (`kwiksher.…`) it retries `require("lua_modules." .. name)`, which the archive resolves to
+`lua_modules.<name>.lu`. Two guards keep that finite:
 
-It must **not** call `require` for the retry: the Kwik plugin installs its own loader that rewrites
-`custom.journey` into `kwiksher.kwik.custom.journey`, so a fallback built on `require` is rewritten
-again and again — measured, 74 578 iterations of a growing module name in ten seconds, and the app
-never opened a window.
+* only `kwiksher.*` names are rewritten. Project modules (`custom.journey`, `env`, `App.…`) already
+  resolve from the archive under their own name, and prefixing them is what made an earlier attempt
+  grow without bound — the plugin rewrites `custom.journey` into `kwiksher.kwik.custom.journey`, ours
+  prefixed that, the plugin prefixed again: **74 578 iterations** of a growing module name in ten
+  seconds, with no window ever opening;
+* never rewrite a name that is already prefixed, and give up beyond 80 characters.
+
+The plugin's `kwikGlobal.ROOT` is a hardcoded string (`kwiksher.kwik.`), not something derived from the
+chunk name, so loading a module under the prefixed name does not change the paths it uses internally —
+which is why this can work at all.
 
 **Not verified on a device yet** — the iPad run that follows the next successful build is the test.
 If it still fails, the log line to look for is `module 'kwiksher.kwik' not found` versus a

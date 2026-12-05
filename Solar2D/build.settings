@@ -122,8 +122,8 @@ settings = {
           UILaunchStoryboardName = "LaunchScreen",
           -- UIAppFonts obsolete https://forums.solar2d.com/t/new-depreciated-keys-in-build-2016-2989/341934/4
           CFBundleLocalizations = {},
-          CFBundleDisplayName = "MyApp",
-          CFBundleName = "NyApp",
+          CFBundleDisplayName = "Kwik-Dev Journey",
+          CFBundleName = "KwikDevJourney",
         },
     },
     window = {

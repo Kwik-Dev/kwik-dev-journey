@@ -5,45 +5,43 @@ local lfs = require("lfs")
 local resourcePath = system.pathForFile("", system.ResourceDirectory)
 package.path = resourcePath .. "/lua_modules/?.lua;" .. resourcePath .. "/lua_modules/?/?.lua;"..package.path
 
--- Device builds do not ship `lua_modules/`: the packager compiles every script and flattens its path
--- into the file name, so `lua_modules/kwiksher/kwik.lua` becomes `lua_modules.kwiksher.kwik.lu`
--- (CompileScriptsInDirectory, then Archive::ResourceLoader looks a require name up as `<name>.lu`).
--- The two package.path entries above only find the *source* layout, and a bundle has no .lua at all,
--- so `require("kwiksher.kwik")` fails there with "module 'kwiksher.kwik' not found" while the same
--- code runs in the Simulator.
+-- A device build ships no .lua and no loose .lu: every script is compiled into one packed
+-- `resource.corona-archive`, with its directory flattened into the file name —
+-- `lua_modules/kwiksher/kwik.lua` becomes `lua_modules.kwiksher.kwik.lu` — and the runtime resolves a
+-- require name as `<name>.lu` inside that archive. The two package.path entries above describe only the
+-- source layout, so on a device `require("kwiksher.kwik")` asks the archive for `kwiksher.kwik.lu` and
+-- `lua_modules/kwiksher/kwik.lu`, neither exists, and the app dies with "module 'kwiksher.kwik' not
+-- found". In the Simulator the same require resolves through package.path and this loader is never
+-- reached.
 --
--- Appended LAST, so it runs only after every normal loader has failed — on the Simulator it never
--- fires. It loads the file itself instead of calling `require` again: the Kwik plugin installs a
--- loader that rewrites `custom.journey` into `kwiksher.kwik.custom.journey`, so a fallback that
--- called require would be rewritten again, and again, for ever (measured: 74 000 iterations in 10 s).
+-- `io.open`/`loadfile` cannot help — the archive is one packed file — so the retry has to be a
+-- `require` of the prefixed name, and that has to stop the plugin's own loader from rewriting what it
+-- gets back. Two rules keep it finite:
+--
+--   * only names in the plugin's namespace (`kwiksher.…`) get the prefix; project modules
+--     (`custom.journey`, `env`, `App.…`) already resolve from the archive under their own name, and
+--     prefixing them is what made an earlier attempt grow without bound — the plugin rewrites
+--     `custom.journey` into `kwiksher.kwik.custom.journey`, ours prefixed that, the plugin prefixed
+--     again: 74 578 iterations of a growing name in ten seconds, and no window ever opened.
+--   * never prefix a name that is already prefixed, and give up on absurd lengths.
 do
   local loaders = package.loaders or package.searchers
-  local base = resourcePath
-  -- `system.pathForFile` logs a WARNING for every miss, and a failed require probes this loader for
-  -- every module it cannot find; `io.open` answers the same question silently.
-  local function readable(path)
-    local handle = io.open(path, "rb")
-    if handle then handle:close() return true end
-    return false
-  end
-  local function try(relative)
-    local path = base .. "/" .. relative
-    if not readable(path) then return nil end
-    local chunk, err = loadfile(path)
-    if chunk then return chunk end
-    return "\n\t" .. tostring(err)
-  end
   if loaders then
     loaders[#loaders + 1] = function(name)
-      if name:find("^lua_modules%.") then return "\n\tno further fallback" end
-      -- the flattened compiled module: lua_modules/kwiksher/kwik.lua -> lua_modules.kwiksher.kwik.lu
-      return try("lua_modules." .. name .. ".lu")
-        or try("lua_modules/" .. name .. ".lu")   -- and the unflattened layout, if a packager keeps it
-        or ("\n\tno lua_modules." .. name)
+      if type(name) ~= "string" or #name > 80 or name:find("^lua_modules%.") then
+        return "\n\tno fallback"
+      end
+      if not name:find("^kwiksher%.") then
+        return "\n\tno fallback for " .. name
+      end
+      local ok, module = pcall(require, "lua_modules." .. name)
+      if ok and module ~= nil then
+        return function() return module end
+      end
+      return "\n\tno lua_modules." .. name
     end
   end
-end
--- print("Resource path:", resourcePath)
+end-- print("Resource path:", resourcePath)
 -- print("Package path:", package.path)
 -- print("Trying to require kwiksher.kwik...")
 
