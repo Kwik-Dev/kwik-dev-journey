@@ -242,6 +242,27 @@ never overwritten), and `catalog.json` is the one `copyto` with `Cache-Control: 
 > `JOURNEY_RCLONE_REMOTE` + `JOURNEY_R2_BUCKET` and has no `--env`; trust the script until the doc is
 > reconciled.
 
+### Daily journals — the days that were never recorded
+
+A journey is normally a *recorded session*: an HTML report plus an MP4 of the same run. Days with
+work but nobody recording left holes, so `Scripts/journey_daily.py` fills them with what the
+repository actually has — the day's commits — instead of inventing a session:
+
+```bash
+Scripts/journey_daily.py --dry-run                      # one line per day: commits, bytes
+Scripts/journey_daily.py --publish                      # dev tree, set `journal`
+Scripts/journey_daily.py --out /tmp/stage --base-url https://journey-api-stage.kwiksher.workers.dev/v1
+```
+
+* one page per day that has **at least one commit** (a day with none is skipped, not faked;
+  `--include-empty` renders it anyway), oldest commit first, `#12` linked to the issue;
+* **HTML only** — no `journey.mp4`, because no video was ever recorded. The archive falls back to
+  its typographic date block for the thumbnail (R-29), and the latest page drops the movie slot
+  entirely instead of showing an empty one;
+* self-contained by contract: inline CSS, no scripts, no remote assets; commit links are prose.
+
+GitButler's `GitButler Workspace Commit` merges are bookkeeping, so they are filtered out.
+
 ---
 
 ## 6. Cloudflare for stage and production

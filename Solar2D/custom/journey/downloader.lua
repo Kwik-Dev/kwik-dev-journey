@@ -390,6 +390,11 @@ function M._tick(self)
     self.ticking = true
     local status = bt.tick(self.tree, self.bb)
     self.ticking = false
+    -- the tick that finishes the transfer clears `tree` and `bb` (`_finish`), and this loop is still
+    -- running inside the callback that triggered it. Without this the *last* role — the one whose
+    -- completion ends the download — walked on into `self.bb.__again` on nil and threw
+    -- "attempt to index field 'bb'". Seen first on an HTML-only journey, where html is the last role.
+    if not (self.tree and self.bb) then return end
     if self.bb.__again then
       self.again = true
       self.bb.__again = false

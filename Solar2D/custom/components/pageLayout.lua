@@ -116,14 +116,27 @@ function M:didShow(UI)
   -- the FULL chips beside each slot (the tap on a native view never reaches the
   -- scene, so the chips are what actually receives it)
   local fullscreen = require("custom.fullscreen")
+  -- an HTML-only journey has no movie slot (layers.slotRects() drops it), so it gets no FULL chip
+  -- for a surface that does not exist
+  local okRects, rects = pcall(function()
+    return require("custom.journey.layers").currentRects(env.book, UI.page or env.page)
+  end)
+  local hasVideo = not (okRects and rects and rects.video == nil)
+  local layersArmed = hasVideo and { "video_placeholder", "web_placeholder" } or { "web_placeholder" }
+  local hotspots = hasVideo
+    and { { name = "video_placeholder", label = "FULL", icon = "video" },
+          { name = "web_placeholder", label = "FULL", icon = "web" } }
+    or { { name = "web_placeholder", label = "FULL", icon = "web" } }
   local armed = fullscreen.arm(UI, {
-    layers   = { "video_placeholder", "web_placeholder" },
+    layers   = layersArmed,
     hide     = { "bg" },
-    hotspots = {
-      { name = "video_placeholder", label = "FULL", icon = "video" },
-      { name = "web_placeholder",   label = "FULL", icon = "web" },
-    },
+    hotspots = hotspots,
   })
+  if not hasVideo then
+    -- the placeholder plate is still in the scene (exporter output); keep it out of the way
+    local scene = UI and UI.sceneGroup
+    if scene and scene["video_placeholder"] then scene["video_placeholder"].isVisible = false end
+  end
   print("[pageLayout] fullscreen armed on " .. tostring(armed) .. " layer(s)")
   -- arm() lays the surfaces out from the plugin's own rect while it builds the chips, so the
   -- store's placement has to be re-applied after it — otherwise the view sits at the plugin's

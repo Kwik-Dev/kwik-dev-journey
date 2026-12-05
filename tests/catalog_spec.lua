@@ -302,4 +302,26 @@ return {
     catalog.setActiveSet(idx, "tutorial")
     t.eq(catalog.newestComplete(idx), k("2026-02-01", "tutorial"))
   end,
+  ["an HTML-only journey (a daily journal) has no movie and still models as a row"] = function(t)
+    -- Scripts/journey_daily.py publishes a day's real commits as a page with no MP4, so every
+    -- consumer has to survive a `files` table that has no `mp4` role: the archive's size and
+    -- duration, the latest page's slots, the downloader's role walk.
+    local journal = set("journal", {
+      entry("2026-12-05", {
+        title = "Daily journal · 2026-12-05",
+        free = true,
+        files = {
+          html = { path = "journeys/journal/en/2026-12-05/journey.html", bytes = 6422, sha256 = "d" },
+        },
+      }),
+    }, { abbr = "JR", title = "Daily journal" })
+    local idx = index({ journal }, {})
+    local rows = catalog.rows(idx)
+    t.eq(#rows, 1, "one row")
+    t.eq(rows[1].bytes, 0, "no movie, so nothing to size")
+    t.is_nil(rows[1].durationSec, "and no duration to print")
+    t.eq(rows[1].title, "Daily journal · 2026-12-05", "the title still reads")
+    t.eq(catalog.latestId(idx), k("2026-12-05", "journal", "en"), "still the set's latest")
+  end,
+
 }

@@ -37,16 +37,31 @@ function M.source(index)
   if not chosen then return { kind = "embedded" } end
 
   local entry = catalog.find(index, chosen)
+  -- A journey is normally a recording: an HTML report *and* an MP4 of the same session. The daily
+  -- journals (Scripts/journey_daily.py) are HTML only — real commits, no video was ever recorded —
+  -- so the slots have to follow the catalog rather than assume both roles exist.
+  local hasVideo = not not (entry and entry.files and entry.files.mp4)
+  local hasHtml = not not (entry and entry.files and entry.files.html)
   return {
     kind = "downloaded",
     id = chosen,
     title = entry and entry.title or chosen,
     baseDir = system.ApplicationSupportDirectory,
     dirPrefix = "journeys/" .. chosen .. "/",
-    html = "journey.html",
-    mp4 = "journey.mp4",
+    html = hasHtml and "journey.html" or nil,
+    mp4 = hasVideo and "journey.mp4" or nil,
+    hasVideo = hasVideo,
+    hasHtml = hasHtml,
     how = how,
   }
+end
+
+--- True when the page should show the movie slot at all.
+local function showsVideo()
+  local ok, journey = pcall(require, "custom.journey")
+  if not ok or not journey.index() then return true end
+  local src = M.source(journey.index())
+  return src.kind ~= "downloaded" or src.hasVideo ~= false
 end
 
 --- Where the two slots go, in CONTENT coordinates.
@@ -64,6 +79,23 @@ end
 function M.slotRects()
   local w, h = contentMetrics()
   local margin, gap = 12, 16
+  local rects = M._slotRects(w, h, margin, gap)
+  if showsVideo() then return rects end
+  -- no movie: one slot, filling both. The native view cannot be resized after create, so the
+  -- decision has to be made here, before the scene builds the layers.
+  local top = math.min(rects.video.y, rects.web.y)
+  local bottom = math.max(rects.video.y + rects.video.h, rects.web.y + rects.web.h)
+  local left = math.min(rects.video.x, rects.web.x)
+  local right = math.max(rects.video.x + rects.video.w, rects.web.x + rects.web.w)
+  return {
+    layout = rects.layout,
+    video = nil,
+    web = { x = left, y = top, w = right - left, h = bottom - top,
+            cx = (left + right) * 0.5, cy = (top + bottom) * 0.5, labelY = top - 12 },
+  }
+end
+
+function M._slotRects(w, h, margin, gap)
 
   -- Landscape: side by side. Stacking a 16:9 movie and a report in 375 pt of height gives each of them
   -- ~147 pt and the report ends up 780 pt wide — five to one, which is not a page, it is a strip.
@@ -159,9 +191,11 @@ function M.slotLayout(book, page)
   local rects = M.slotRects()
 
   local video = rects.video
-  local props = videoLayout.layerProps
-  props.width, props.height = video.w, video.h
-  props.x, props.y = (video.cx - ox) / 0.25, (video.cy - oy) / 0.25
+  if video then
+    local props = videoLayout.layerProps
+    props.width, props.height = video.w, video.h
+    props.x, props.y = (video.cx - ox) / 0.25, (video.cy - oy) / 0.25
+  end
 
   local web = rects.web
   local wprops = webLayout.layerProps
@@ -236,13 +270,21 @@ function M.rebind(book, page, UI)
     if not ok then journey.log("rebind web failed: %s", tostring(err)) end
   end
   if video.obj then
+    -- an HTML-only journey keeps whatever object the page built and hides it: `layer_video` has no
+    -- "unload", and calling load() on the missing file is the error this whole branch avoids
     local ok, err = pcall(function()
-      if src.kind == "downloaded" then
-        video.obj:load((src.dirPrefix or "") .. src.mp4, src.baseDir)
+      if src.kind == "downloaded" and not src.mp4 then
+        video.obj:pause()
+        video.obj.isVisible = false
       else
-        video.obj:load((UI.props.assetDir or "") .. videoTarget.url, UI.props.systemDir)
+        video.obj.isVisible = true
+        if src.kind == "downloaded" then
+          video.obj:load((src.dirPrefix or "") .. src.mp4, src.baseDir)
+        else
+          video.obj:load((UI.props.assetDir or "") .. videoTarget.url, UI.props.systemDir)
+        end
+        video.obj:play()
       end
-      video.obj:play()
     end)
     if not ok then journey.log("rebind video failed: %s", tostring(err)) end
   end
@@ -280,8 +322,22 @@ function M.bind(book, page)
     web.properties.baseDir, web.properties.dirPrefix = src.baseDir, src.dirPrefix
 
     local video = require("App." .. book .. ".components." .. page .. ".layers.video_placeholder_video")
-    video.properties.isLocal, video.properties.url = true, src.mp4
-    video.properties.baseDir, video.properties.dirPrefix = src.baseDir, src.dirPrefix
+    -- `layer_video` refuses a missing file by logging "ERROR: video file not found" and returning,
+    -- which would fail the page-error gate for a journey that legitimately has no movie. Skipping
+    -- its `create` is the only lever here: the layer is exporter output, not ours to edit.
+    if not video.__htmlOnlyGuard then
+      local create = video.create
+      video.create = function(self, sceneUI)
+        if video.__htmlOnly then return end
+        return create(self, sceneUI)
+      end
+      video.__htmlOnlyGuard = true
+    end
+    video.__htmlOnly = not src.mp4
+    if src.mp4 then
+      video.properties.isLocal, video.properties.url = true, src.mp4
+      video.properties.baseDir, video.properties.dirPrefix = src.baseDir, src.dirPrefix
+    end
   end)
   if not ok then
     journey.log("latest bind failed: %s", tostring(err))

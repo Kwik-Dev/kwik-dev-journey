@@ -763,3 +763,41 @@ The token is per journey because the Worker compares `sub` to the id in the path
 a `devTokens` table keyed by the **path** id (`2026-12-05`), not the namespaced record key
 (`cloud__en__2026-12-05`) the app stores locally — `downloader.lua` derives the former from the
 catalog path, and `tests/config_spec.lua` pins that distinction.
+
+---
+
+## 29. The last role of a download walked on into a nil blackboard — `fixed`
+
+**Symptom.** The first HTML-only journey (a daily journal, which has a `html` role and no `mp4`)
+finished its transfer and then threw:
+
+```
+download id=journal__en__2026-12-05 result=complete note=complete
+ERROR: Runtime error .../custom/journey/downloader.lua:393: attempt to index field 'bb' (a nil value)
+  stack traceback:
+    downloader.lua:393: in function '_tick'
+    downloader.lua:238: in function 'onDone'
+```
+
+**Cause.** `_tick` runs the procedure, then re-reads `self.bb.__again`. The tick that *finishes* a
+transfer calls `_finish`, which clears `self.tree` and `self.bb` — and that tick is still inside the
+callback that triggered it, so the loop resumed on nil. The finishing role is normally `mp4`; a
+journey without one finishes on `html`, which is why HTML-only content surfaced it first.
+
+**Fix.** Re-check both handles after `bt.tick` and return before touching `self.bb`:
+
+```lua
+local status = bt.tick(self.tree, self.bb)
+self.ticking = false
+if not (self.tree and self.bb) then return end   -- the tick that finished the transfer
+if self.bb.__again then …
+```
+
+**Same run, the layout side.** An HTML-only journey has no movie, so
+`layers.slotRects()` returns no `video` slot, `slotLayout` leaves the authored placeholder alone,
+`bind` marks the video layer's `create` to be skipped (otherwise `layer_video` logs
+`ERROR: video file not found` and the store's zero-error gate fails), the web slot takes the union of
+both rects, and `pageLayout` arms one FULL chip instead of two. `layers.rebind` hides the live movie
+when a set switch lands on an HTML-only journey. Verified on the 590x960 skin: `latest` for the
+`journal` set renders *Daily journal · 2026-12-05* with one `FULL` chip, no video slot, 0 errors —
+evidence `docs/evidence/journey-store/journal-latest-html-only.png`.

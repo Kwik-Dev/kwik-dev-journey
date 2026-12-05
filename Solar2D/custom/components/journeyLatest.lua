@@ -123,8 +123,10 @@ local function buildSlotLabels()
   local duration = catalogEntry and catalogEntry.durationSec
   local minutes = duration and string.format("%d:%02d", math.floor(duration / 60), duration % 60)
 
-  row("video", rects.video, string.format("VIDEO · %s%s", format.bytes(mp4.bytes or 0),
-    minutes and (" · " .. minutes) or ""))
+  if rects.video then
+    row("video", rects.video, string.format("VIDEO · %s%s", format.bytes(mp4.bytes or 0),
+      minutes and (" · " .. minutes) or ""))
+  end
   row("web", rects.web, string.format("WEB · journey.html · %s", format.bytes(html.bytes or 0)))
 end
 
@@ -142,10 +144,12 @@ local function buildHeadline()
 
   local side = rects.layout == "side"
   local title = entry and entry.title or "Journey"
+  -- the video slot is absent on an HTML-only journey, so the anchor is whichever slot is on top
+  local topLabel = (rects.video or rects.web).labelY
   -- side by side the captions share the top line, so title and sentence stack above them instead of
   -- spreading to the bottom
   local headline = display.newText{ parent = group, text = title, x = cw * 0.5,
-    y = side and (rects.video.labelY - 50) or (rects.video.labelY - 34),
+    y = side and (topLabel - 50) or (topLabel - 34),
     width = cw - 48, font = native.systemFontBold, fontSize = 16, align = "center" }
   headline:setFillColor(0.12, 0.13, 0.15)
 
