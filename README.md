@@ -43,12 +43,13 @@ closed: no media token, no file.
 
 ## Why an app, and not only a web app
 
-This repository is a demonstration, so read the paywall as plumbing rather than a shop: in-app
-purchase is wired end to end (StoreKit through `iap_badger`, Polar for the desktop build), but
-nothing is for sale. It is there because a bought journey behaves differently from a streamed one —
-it lands on the device and opens with the network off — and that is the shape a business for journey
-stories would take. YouTube is the mirror image: streaming is the product there and the download
-button is a convenience; here the download is the thing someone would be paying for.
+This repository is a **shop demo**, not a finished store: nothing is for sale, and the purchase
+path — StoreKit through `iap_badger`, Polar for the desktop build — is wired but unproven. What *is*
+real is the rest of it: pick a journey, download it from a staging bucket on Cloudflare, and it opens
+on the device with the network off. That is the point of the demo. A bought journey behaves
+differently from a streamed one, and that difference is the shape a business for journey stories
+would take. YouTube is the mirror image: streaming is the product there and the download button is a
+convenience; here the download is the thing someone would be paying for.
 
 Which is why the client is an app. A store is where that transaction would happen and where the file
 would be kept; the web viewer stays a sibling that shares the same API
