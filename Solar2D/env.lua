@@ -29,10 +29,14 @@ do
   if loaders then
     local traced = 0   -- the first failures are the ones worth a log line; see below
     loaders[#loaders + 1] = function(name)
-      if type(name) ~= "string" or #name > 80 or name:find("^lua_modules%.") then
+      if type(name) ~= "string" or #name > 64 or name:find("^lua_modules%.") then
         return "\n\tno fallback"
       end
-      if not name:find("^kwiksher%.") then
+      -- Anything that is neither the plugin's namespace nor already a packed path may live under
+      -- `lua_modules/` in the archive (`lustache`, `materialui`, …). Names the plugin has rewritten
+      -- into its own namespace are refused outright: prefixing those is what fed the growth loop,
+      -- because the plugin prefixes whatever comes back.
+      if name:find("kwiksher%.", 1, true) then
         return "\n\tno fallback for " .. name
       end
       local ok, module = pcall(require, "lua_modules." .. name)
