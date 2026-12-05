@@ -501,7 +501,7 @@ install it into Photoshop.
 | --- | --- |
 | `kwik: . is not a kwik project` | no `.kwik/project.json` — run `kwik new <dir> --force` from the parent (see §2) |
 | device build stops in `resources/template/pageX.lua` | the plugin ships Mustache templates named `*.lua`; run `Scripts/device_build.sh prepare` (§7, `KNOWN-ISSUES` §30) |
-| iPad: `module 'kwiksher.kwik' not found` | two causes: a build that aborted ships **no Lua at all**, and a bundle flattens modules to `lua_modules.kwiksher.kwik.lu`. `env.lua` has a last-resort loader for the second; check the `.app` has `.lu` files before blaming it (`KNOWN-ISSUES` §31) |
+| iPad: `module '…' not found` | fixed for the plugin and for the vendored libraries, but the class recurs: a device bundle resolves `require(name)` as `name.lu` inside one packed archive, so any module whose name does not match its flattened path is unreachable. `Scripts/archive_audit.py` lists them in a second; `KNOWN-ISSUES` §31 has the six traps |
 | blank `latest` page, no error | the page came back from the page cache without its layers re-running (`KNOWN-ISSUES` §22) — fixed in `custom/journey/native_dir.lua`; check you are not on an old build |
 | movie/report drawn in the wrong place | native views are centre-addressed and cannot be resized after create (`KNOWN-ISSUES` §19, §23); a rotation rebuilds, it never re-lays-out |
 | viewer shows the page behind the movie | the backdrop must cover the **safe** content area, and the page's own chip row is hidden while the viewer is open (`JOURNEY-STORE-UI.md` §4.0, `KNOWN-ISSUES` §26) |

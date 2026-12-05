@@ -810,6 +810,8 @@ evidence `docs/evidence/journey-store/journal-latest-html-only.png`.
 
 ## 30. A device build compiles every `.lua` in the project, `excludeFiles` or not — `worked around`
 
+Still needed: `Scripts/device_build.sh prepare` before every device build, `restore` after.
+
 **Symptom.** Build → iOS stops on the first file it cannot compile:
 
 ```
@@ -852,7 +854,7 @@ this Solar2D's Lua 5.1 loads).
 
 ---
 
-## 31. A device bundle ships *flattened* modules, so `require("kwiksher.kwik")` cannot find itself — `worked around`
+## 31. A device bundle ships *flattened* modules, so `require("kwiksher.kwik")` cannot find itself — `fixed in the app`
 
 **Symptom.** The app starts on an iPad and dies with `module 'kwiksher.kwik' not found`, while the same
 code runs in the Simulator.
@@ -911,9 +913,27 @@ The plugin's `kwikGlobal.ROOT` is a hardcoded string (`kwiksher.kwik.`), not som
 chunk name, so loading a module under the prefixed name does not change the paths it uses internally —
 which is why this can work at all.
 
-**Not verified on a device yet** — the iPad run that follows the next successful build is the test.
-If it still fails, the log line to look for is `module 'kwiksher.kwik' not found` versus a
-`no lua_modules.…` string, which says whether the flattened name is where this assumes.
+**Verified on an iPad Pro (11-inch, 4th gen), 2026-12-05** — the app launches into the store. The
+whole chain, in the order each cause hid the next one:
+
+1. **the build never compiled** — `resources/template/*.lua` are Mustache (§30), so the `.app` that
+   reached the iPad had **no Lua at all** and its error said nothing about the real problem;
+2. **a device bundle is an archive**, not a file tree: script names are flattened
+   (`lua_modules.kwiksher.kwik.lu`) and resolved as `<require name>.lu` (§31);
+3. **the fix has to be installed in the right phase** — `stores` is required at *module* load, so a
+   loader installed from `boot()` arrives one require too late (§31b);
+4. **the plugin replaces `_G.require`** with a wrapper that renames modules into its own namespace,
+   so a fallback built on the global `require` is rewritten instead of resolved — the genuine function
+   has to be captured in `env.lua`, which runs before the plugin loads;
+5. **the app has its own copy of nanostores**, patched (§16); a mapping that resolved the plugin's
+   unpatched `lua_modules/nanostores` instead would have dropped the patch silently;
+6. **the diagnostics were invisible** — `print` is buffered and the app dies before the buffer flushes,
+   so `io.stderr` is what actually reaches a device console.
+
+What a device build now needs is two steps, not one: `Scripts/device_build.sh prepare` before the
+build (the plugin still ships `*.lua` templates), and `restore` afterwards for the `kwik` authoring
+commands. The loaders stay: they are inert in the Simulator, bounded to twenty diagnostic lines, and
+`Scripts/archive_audit.py` answers "will this build resolve every require" in a second.
 
 **31b. The vendor loader arrived one require too late.** The first device build with the loader still
 failed on `nanostores`:
