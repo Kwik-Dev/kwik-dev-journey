@@ -33,6 +33,7 @@ return {
   -- here (re-run the command), and an expired token needs a new build of the app.
   devTokens = {
     ["2026-01-01"] = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyMDI2LTAxLTAxIiwic2NvcGUiOiJtZWRpYSIsImlhdCI6MTc5NjQ0Nzg0NSwiZXhwIjoxODI3OTgzODQ1fQ.WLKu4rztPKWNQIMD339cULARQsj32bJzq79PCV7Z8wg",
+    ["2026-12-05"] = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyMDI2LTEyLTA1Iiwic2NvcGUiOiJtZWRpYSIsImlhdCI6MTc5NjQ0ODM1MiwiZXhwIjoxODI3OTg0MzUyfQ.XvDfP-jWc-_8lJ4TTRaLlXpyvTcba-ZgfMG7zkfq9Ww",
   },
 
   polarSandbox = true,           -- sandbox products, real webhook plumbing
