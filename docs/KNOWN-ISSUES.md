@@ -738,6 +738,10 @@ doing its job), evidence `stage-latest-real-journey.png` and `stage-archive-real
 
 `devTokens` is empty again until the two real ids are minted (`Scripts/stage_token.py --id
 2026-11-24 --id 2026-11-28`); the tokens for the deleted ids were removed rather than left to rot.
+They are **not** committed: the tokens are per-deployment tickets, so they live in the gitignored
+`custom/config/env/stage_tokens.lua`, which `stage.lua` loads when it exists and which
+`Scripts/stage_token.py` writes. A checkout without it simply carries none, and media downloads 403
+until the file is minted on that machine.
 
 **The stage loop, end to end** (2026-12-05, same Worker, `SIGNING_SECRET` set, one static stage token
 per journey). A fixture published as `cloud/en/2026-12-05`, uploaded to `journey-media-stage`, and

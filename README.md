@@ -377,7 +377,9 @@ A journey that goes to prod without a stage pass has never been fetched by a dev
 
 `devTokens` is keyed by the id **in the bucket path** (`2026-12-05`), not the namespaced record key
 (`cloud__en__2026-12-05`): the Worker compares the token's `sub` to that path segment, and
-`downloader.lua` derives it from the catalog path. Measured loop, 2026-12-05 — `target=stage`,
+`downloader.lua` derives it from the catalog path. The tokens themselves are **not in the
+repository** — they are per-deployment tickets, so `stage_token.py` writes the gitignored
+`custom/config/env/stage_tokens.lua`, and `stage.lua` loads it when present. Measured loop, 2026-12-05 — `target=stage`,
 `catalog=fetched sets=2 journeys=2`, then `meta 839 B / html 1054 B / mp4 17071 B`, all
 `verified=true`, `fsm … → complete` (`docs/KNOWN-ISSUES.md` §28, evidence
 `docs/evidence/journey-store/stage-archive-real-journeys.png`).

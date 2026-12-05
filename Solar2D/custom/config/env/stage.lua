@@ -11,6 +11,13 @@
 -- The host is a workers.dev subdomain, not journeys.stage.kwiksher.com: kwiksher.com is not a
 -- Cloudflare zone, so no Worker custom domain exists (AD-16 / OQ-9). `wrangler deploy --env stage`
 -- prints the host it deployed to.
+-- The tokens themselves are local state, not source: see stage_tokens.lua (gitignored).
+local function stageTokens()
+  local ok, tokens = pcall(require, "custom.config.env.stage_tokens")
+  if ok and type(tokens) == "table" then return tokens end
+  return {}
+end
+
 return {
   name = "stage",
 
@@ -31,7 +38,15 @@ return {
   --
   -- Signed with the stage Worker's SIGNING_SECRET, so rotating that secret invalidates every token
   -- here (re-run the command), and an expired token needs a new build of the app.
-  devTokens = {},
+  -- STAGE-ONLY stopgap until T-7.6 mints tokens from a receipt. One token per journey id — the id as
+  -- it appears in the bucket path (`journeys/<set>/<lang>/<id>/…`), not the namespaced record key
+  -- (`cloud__en__2026-11-28`); the Worker compares the token's `sub` to that path segment.
+  --
+  -- They are NOT in this file: they are per-deployment credentials, so they live in the gitignored
+  -- `stage_tokens.lua` beside it and only exist on a machine that minted them. `config.lua` still
+  -- refuses a token on prod, and an empty table here means media downloads will 403 until
+  -- `Scripts/stage_token.py --id <journey-id> --secret-from .env.stage` has run.
+  devTokens = stageTokens(),
 
   polarSandbox = true,           -- sandbox products, real webhook plumbing
   polarOrgId = "00000000-0000-0000-0000-000000000000",

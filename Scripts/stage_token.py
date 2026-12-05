@@ -2,7 +2,7 @@
 """Mint a stage media token and write it into `custom/config/env/stage.lua` (T-7.6's stopgap).
 
     $ Scripts/stage_token.py --id 2026-01-01 --secret-from .env.stage
-    stage.lua: 2026-01-01 -> eyJhbGciOiJIUzI1NiIs…
+    stage_tokens.lua: 2026-01-01 -> eyJhbGciOiJIUzI1NiIs…
 
     $ Scripts/stage_token.py --check --secret-from .env.stage
     ok   2026-01-01  exp 2027-12-05  (312 days left)
@@ -35,9 +35,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import dev_token  # noqa: E402  same HS256 shape the Worker verifies
 
-STAGE = Path(__file__).resolve().parents[1] / "Solar2D" / "custom" / "config" / "env" / "stage.lua"
+ENV_DIR = Path(__file__).resolve().parents[1] / "Solar2D" / "custom" / "config" / "env"
 
-BLOCK = re.compile(r"devTokens\s*=\s*\{(?P<body>[^}]*)\}", re.S)
+#: The tokens are per-deployment credentials, so they live in a gitignored module beside `stage.lua`
+#: and never in the tracked env table. This file is created on the machine that mints them.
+TOKENS = ENV_DIR / "stage_tokens.lua"
+
+HEADER = """-- Stage media tokens — LOCAL, GITIGNORED, never committed.
+--
+-- Tickets signed with the stage Worker's SIGNING_SECRET (not the key itself). One journey each, one
+-- year, and per deployment — so they are machine state, not source. Minted by
+-- `Scripts/stage_token.py --id <journey-id> --secret-from .env.stage`.
+return {
+"""
+
+BLOCK = re.compile(r"return\s*\{(?P<body>[^}]*)\}", re.S)
 ENTRY = re.compile(r'\[\s*"(?P<id>[^"]+)"\s*\]\s*=\s*"(?P<token>[^"]*)"')
 
 
@@ -86,7 +98,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="lifetime in seconds (default one year)")
     parser.add_argument("--secret-from", metavar="FILE",
                         help="dotenv file to read SIGNING_SECRET from (e.g. .env.stage)")
-    parser.add_argument("--stage", type=Path, default=STAGE, help="the env table to edit")
+    parser.add_argument("--tokens", type=Path, default=TOKENS,
+                        help="the gitignored token module to write (default: custom/config/env/stage_tokens.lua)")
     parser.add_argument("--check", action="store_true",
                         help="verify every token already in the file; write nothing")
     parser.add_argument("--remove", metavar="JOURNEY_ID", action="append", default=[],
@@ -101,15 +114,16 @@ def main(argv: list[str] | None = None) -> int:
             print("set JOURNEY_DEV_TOKEN_SECRET or pass --secret-from .env.stage", file=sys.stderr)
             return 2
 
-    match = BLOCK.search(args.stage.read_text())
+    text = args.tokens.read_text() if args.tokens.exists() else HEADER + "}\n"
+    match = BLOCK.search(text)
     if not match:
-        print(f"{args.stage}: no devTokens block", file=sys.stderr)
+        print(f"{args.tokens}: not a `return {{ … }}` module", file=sys.stderr)
         return 2
     tokens = entries(match.group("body"))
 
     if args.check:
         if not tokens:
-            print("stage.lua: no tokens (mint one with --id <journey-id>)")
+            print(f"{args.tokens.name}: no tokens (mint one with --id <journey-id>)")
             return 0
         bad = 0
         for jid, token in sorted(tokens.items()):
@@ -135,10 +149,10 @@ def main(argv: list[str] | None = None) -> int:
         tokens.pop(jid, None)
     for jid in args.id:
         tokens[jid] = dev_token.mint(jid, secret, args.ttl)
-        print(f"stage.lua: {jid} -> {tokens[jid][:28]}…")
+        print(f"{args.tokens.name}: {jid} -> {tokens[jid][:28]}…")
 
     if args.id or args.remove:
-        write_entries(args.stage, tokens)
+        write_entries(args.tokens, tokens)
     return 0
 
 

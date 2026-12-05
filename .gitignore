@@ -17,6 +17,9 @@ out/
 .wrangler/
 Server/journey-api/node_modules/
 Server/journey-api/.wrangler/
+
+# stage media tokens: per-deployment tickets, minted on this machine only
+Solar2D/custom/config/env/stage_tokens.lua
 rclone.conf
 
 # editor-rendered previews of the journey-store docs (generated, drift from the .md)
