@@ -22,14 +22,16 @@ closed: no media token, no file.
 
 ## Why an app, and not only a web app
 
-YouTube is the mirror image: there the product is streaming and the download button is a
-convenience. Here the download *is* the product. A journey is bought inside the app — the App
-Store's in-app purchase, not a checkout in a browser — and from then on it lives on the device:
-34 MB of video and its report that open on a plane, with the network off. A browser can stream the
-same files, but it cannot sell them under the store's rules and it never promises to keep them.
+This repository is a demonstration, so read the paywall as plumbing rather than a shop: in-app
+purchase is wired end to end (StoreKit through `iap_badger`, Polar for the desktop build), but
+nothing is for sale. It is there because a bought journey behaves differently from a streamed one —
+it lands on the device and opens with the network off — and that is the shape a business for journey
+stories would take. YouTube is the mirror image: streaming is the product there and the download
+button is a convenience; here the download is the thing someone would be paying for.
 
-That is the whole argument: the purchase pays for it, the local copy keeps it. The web viewer is a
-sibling that shares the same API — `docs/JOURNEY-STORE-DESIGN.md` §20 — not a second product.
+Which is why the client is an app. A store is where that transaction would happen and where the file
+would be kept; the web viewer stays a sibling that shares the same API
+(`docs/JOURNEY-STORE-DESIGN.md` §20), not a second product.
 
 ---
 
