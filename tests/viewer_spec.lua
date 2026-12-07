@@ -101,6 +101,13 @@ local function reset()
   end
   _G.system = {
     getTimer = function() return fake.now end,
+    -- `custom/journey/web_access.lua` asks this before a local page loads. The fake is a stand-in for
+    -- Corona, which always has `getInfo`; answering "iOS" keeps the Android branch out of these specs,
+    -- where it is not the subject.
+    getInfo = function(key)
+      if key == "platformName" then return "iOS" end
+      return nil
+    end,
   }
   _G.timer = {
     performWithDelay = function(_, fn) if fn then fn() end return 0 end,
