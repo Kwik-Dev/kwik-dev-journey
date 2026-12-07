@@ -141,7 +141,14 @@ function M.price(callback)
 end
 
 function M.purchase(callback)
-  if not iap then return end
+  if not iap then
+    -- silence here is what made "the LOCKED button does nothing" a mystery on the first Android
+    -- build: `iap` is only set by a successful init, and a failed init (the missing Google billing
+    -- plugin, KNOWN-ISSUES §36e) left a provider that answered every tap with nothing
+    log("store purchase unavailable: iap_badger is not initialised (see the init line above)")
+    if callback then callback(false, "unavailable") end
+    return
+  end
   local ok, err = pcall(function()
     iap.purchase(config.PRODUCT, function(product, transaction)
       -- the catalogue's onPurchase already granted and saved
@@ -155,7 +162,11 @@ function M.purchase(callback)
 end
 
 function M.restore(callback)
-  if not iap then return end
+  if not iap then
+    log("store restore unavailable: iap_badger is not initialised")
+    if callback then callback(false, "unavailable") end
+    return
+  end
   local ok, err = pcall(function()
     iap.restore(false, function(product, event)
       if event and event.firstRestoreCallback then

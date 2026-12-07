@@ -9,6 +9,7 @@
 -- download (so a deleted latest does not look like a downgrade) → the embedded baseline.
 
 local catalog = require("custom.journey.catalog")
+local bundled = require("custom.journey.bundled_media")
 
 local M = {}
 
@@ -235,6 +236,8 @@ end
 function M.rebind(book, page, UI)
   local journey = require("custom.journey")
   capture(book, page)
+  -- stage the embedded movie/report once per process, before the two targets are computed
+  bundled.ensure(journey.log)
   local web = layerModule(book, page, "web_placeholder_web")
   local video = layerModule(book, page, "video_placeholder_video")
   local src = M.source(journey.index())
@@ -248,6 +251,15 @@ function M.rebind(book, page, UI)
     if src.kind == "downloaded" then
       return { isLocal = true, url = slot == "web" and src.html or src.mp4,
                baseDir = src.baseDir, dirPrefix = src.dirPrefix }
+    end
+    -- the embedded pair may have been staged out of the bundle (Android cannot read .mp4/.html from
+    -- it — bundled_media.lua). Same `url`, and the slot's own writable base in front of it: the movie
+    -- goes to Application Support, the report to Documents, because the Android WebView refuses
+    -- app-private `app_support` paths (`net::ERR_ACCESS_DENIED`).
+    local placed = bundled.placement(slot)
+    if placed then
+      return { isLocal = original.isLocal, url = original.url,
+               baseDir = placed.baseDir, dirPrefix = placed.dirPrefix }
     end
     return { isLocal = original.isLocal, url = original.url, baseDir = original.baseDir,
              dirPrefix = original.dirPrefix }
@@ -264,7 +276,9 @@ function M.rebind(book, page, UI)
         -- the live object needs the same prefix `native_dir` swaps in for a fresh create
         web.obj:request((src.dirPrefix or "") .. src.html, src.baseDir)
       else
-        web.obj:request((UI.props.wwwDir or "") .. webTarget.url, UI.props.systemDir)
+        -- `dirPrefix`/`baseDir` are filled in when the embedded pair was staged (bundled_media.lua)
+        web.obj:request((webTarget.dirPrefix or UI.props.wwwDir or "") .. webTarget.url,
+          webTarget.baseDir or UI.props.systemDir)
       end
     end)
     if not ok then journey.log("rebind web failed: %s", tostring(err)) end
@@ -281,7 +295,9 @@ function M.rebind(book, page, UI)
         if src.kind == "downloaded" then
           video.obj:load((src.dirPrefix or "") .. src.mp4, src.baseDir)
         else
-          video.obj:load((UI.props.assetDir or "") .. videoTarget.url, UI.props.systemDir)
+          -- `dirPrefix`/`baseDir` are filled in when the embedded pair was staged (bundled_media.lua)
+          video.obj:load((videoTarget.dirPrefix or UI.props.assetDir or "") .. videoTarget.url,
+            videoTarget.baseDir or UI.props.systemDir)
         end
         video.obj:play()
       end
@@ -304,9 +320,31 @@ function M.currentRects(book, page)
   return M.slotRects()
 end
 
+--- Put the staged embedded copy in front of a page's two slots.
+--
+-- `native_dir.install()` wraps both classes so a `baseDir`/`dirPrefix` pair on the *properties* is
+-- what a fresh `create` resolves through. Only the slots that were staged are touched; on iOS, in the
+-- Simulator before `Scripts/device_build.sh twins`, and on a fresh clone nothing here fires.
+local function stageLayers(book, page)
+  for _, spec in ipairs({ { name = "web_placeholder_web", slot = "web" },
+                          { name = "video_placeholder_video", slot = "video" } }) do
+    local placed = bundled.placement(spec.slot)
+    if placed then
+      local mod = layerModule(book, page, spec.name)
+      if mod and mod.properties then
+        mod.properties.baseDir = placed.baseDir
+        mod.properties.dirPrefix = placed.dirPrefix
+      end
+    end
+  end
+end
+
 function M.bind(book, page)
   local journey = require("custom.journey")
   capture(book, page)
+  -- the page's first `create` is driven by these properties, so the staging has to have happened
+  bundled.ensure(journey.log)
+  stageLayers(book, page)
   -- size and place the slots before the scene builds them (a native view cannot be resized later)
   local okLayout, layoutErr = pcall(function() M.slotLayout(book, page) end)
   if not okLayout then journey.log("latest slot layout failed: %s", tostring(layoutErr)) end

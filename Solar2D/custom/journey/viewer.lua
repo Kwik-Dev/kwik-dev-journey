@@ -83,7 +83,10 @@ local function ensureWeb()
     local x, y, w, h = ui.surface()
     local cx, cy = x + w * 0.5, y + h * 0.5
     state.web = native.newWebView(cx, cy, w, h)
-    state.web:request("journeys/" .. state.id .. "/journey.html", system.ApplicationSupportDirectory)
+    -- the viewer owns its own web view, so it needs the Android file-access flag too — this is the
+    -- report a DOWNLOADED journey opens, and without it the page stops at ERR_ACCESS_DENIED
+    require("custom.journey.web_access").open(state.web,
+      "journeys/" .. state.id .. "/journey.html", system.ApplicationSupportDirectory)
     log("html id=%s centre=%.0f,%.0f size=%.0fx%.0f", tostring(state.id), cx, cy, w, h)
   end
   return state.web

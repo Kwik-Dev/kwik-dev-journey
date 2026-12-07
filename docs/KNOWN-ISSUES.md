@@ -839,18 +839,29 @@ named `*.lua` — loadable by this build's Lua 5.1, so not fatal, but dead weigh
 artifacts; nothing at runtime reads either. The `kwik` CLI reads `resources/template` at *authoring*
 time (`kwik page|layer|command add`), so it has to come back afterwards.
 
-**Workaround.** `Scripts/device_build.sh prepare|restore|status` renames both trees to dot-names
+Plugin `20261205-2026` drops `kwik.bytecode.bak` from the release, so on current installs only the
+templates are left — 65 of the 130 `*.lua` under `resources/template` are not parseable Lua (the rest
+are Mustache inside comments and compile by accident), and `pageX.lua` is the first file the walk
+reaches. `Scripts/device_build.sh` still handles both trees and reports the missing one as `ABSENT`.
+
+**Workaround.** `Scripts/device_build.sh prepare|restore|status|verify` renames both trees to dot-names
 (`resources/.template`, `.kwik.bytecode.bak`) — the one thing the compiler skips — and the two dot
 paths were added to `excludeFiles` so the hidden copies stay out of a live build's bundle. After a
 build, `Scripts/device_build.sh restore` (also needed before `kwik install`/`update`, which put the
 original names back anyway).
 
-Verified with `luac -p` over the tree: after `prepare`, no compiler-visible file in
-`Solar2D/` fails to compile (the two bytecode files `kwik.lua` / `metadata.lua` are 5.1 bytecode, which
-this Solar2D's Lua 5.1 loads).
+`Scripts/device_build.sh verify` is the check that `prepare` did its job: `Scripts/lua_syntax_check.py`
+walks exactly what the packager's walk reaches (every `*.lua` whose path has no dot-prefixed component),
+parses each one with `luaparser` and fails on the ones that are not Lua. Measured 2026-12-06 in this
+checkout: 779 compiler-visible `*.lua` before `prepare`, 65 of them not Lua (all under
+`lua_modules/kwiksher/resources/template/`); 649 after, 389 of those 5.1 bytecode, zero failures. The
+old `luac -p` verdict on macOS agrees (the two bytecode files `kwik.lua` / `metadata.lua` are 5.1
+bytecode, which this Solar2D's Lua 5.1 loads).
 
 **The real fix** belongs upstream, in one of two places: let `CompileScriptsInDirectory` honour
-`excludeFiles`, or ship the templates as `*.lua.tmpl` in the plugin release.
+`excludeFiles`, or ship the templates as `*.lua.tmpl` in the plugin release. The second was implemented
+and then **refused by the operator on 2026-12-05** (Kwik-Dev/kwik5-plugin#40), so the project-side
+`prepare|restore` stays the accepted fix until Solar2D itself changes.
 
 ---
 
@@ -1148,3 +1159,109 @@ The refused work is parked, not deleted: `kwik-dev-journey fix/device-build-with
 `kwik5-project-template fix/env-device-requires @ 023d9cf`. It is the path back **if Solar2D ever makes
 the packager skip non-Lua or honour `excludeFiles` at compile time** — that route removes the rename with
 no template renaming at all, and it is the only one this decision leaves open.
+
+---
+
+## 36. Android: a packed build has no resource *directory*, and cannot read `.mp4`/`.html` from one — `fixed`
+
+First Android device build of this book (Galaxy A25 5G, Android 16 / API 36, Solar2D 3.0.0 build 2026).
+Four separate walls, in the order the app hit them; the first two are the app's own code, the last two
+are platform rules that had to be routed around.
+
+**36a. `system.pathForFile("", system.ResourceDirectory)` is nil on Android.** On iOS and in the
+Simulator it returns a path; on Android there is no literal resource directory — the files live inside
+the APK — so the empty-name form returns nil and `resourcePath .. "/lua_modules/?.lua"` died at boot:
+
+```
+ERROR: Runtime error
+…/Solar2D/env.lua:13: attempt to concatenate local 'resourcePath' (a nil value)
+…/Solar2D/main.lua:1: in main chunk
+```
+
+Fixed in `env.lua` (and the same unguarded copy in `custom/journey.lua:119`, plus the dead
+`behaviorTree` branch in `main.lua`). The documented form that avoids the question entirely is
+`pathForFile(nil, baseDir)` — "returns the directory path without checking if the file exists"
+(`pathForFile` docs) — which the staging module below uses.
+
+**36b. `env.setPlugin()` returned `false` on a packed build, so nothing booted.** Its check is
+`lfs.chdir(lua_modules/kwiksher/kwik/)`, which cannot succeed inside an APK, so it took the
+"kwik is not installed" branch — a desktop installer alert, then `return false`, and `main.lua` ends at
+`if env.setPlugin(env.mode) then … end`. iOS escaped this because its device build has loose files.
+Fixed by returning `true` on a non-simulator build: the archive loaders in `env.lua` resolve
+`kwiksher.kwik` from the packed name, which is what a device build actually needs.
+
+**36c. A bundled `.mp4` or `.html` cannot be read from the bundle on Android.** `native.newVideo` and
+`native.newWebView` are file-I/O consumers, and Android's ban list is explicit (guide: *readWriteFiles*
+→ "Android File Restrictions"): `.html`, `.htm`, `.3gp`, `.lua`, `.m4v`, `.mp4`, `.png`, `.jpg`,
+`.ttf`. The symptom is `ERROR: video file not found : App/journey/assets/videos/journey-cloud-sandbox.mp4`,
+and both slots of the `latest` page showed `0 B`.
+
+The documented workaround, now in the app: ship the bytes under a name the I/O layer *will* open — the
+`*.txt` twin — and copy them out on first run. `Scripts/device_build.sh twins` makes
+`journey-cloud-sandbox.mp4.txt` / `.html.txt` (gitignored build artefacts); `build.settings` drops the
+originals from an Android bundle and the twins from an iOS one; `custom/journey/bundled_media.lua`
+copies them once into `embedded/{videos,www}/` under Application Support, in 64 KB chunks, verifying
+the byte count and deleting a short copy. `custom/journey/layers.lua` binds those two slots to the copy
+(`placement()` per slot) while leaving the authored `url` alone.
+
+**36d. Android 30+ ships `WebView.setAllowFileAccess = false`, so *any* local page fails.**
+With 36c done the movie played (`MediaPlayer-JNI: getVideoWidth: 1920`) but the WebView answered
+
+```
+Webpage not available
+file:///data/user/0/com.kwiksher.kwikdevJourney/app_support/embedded/www/journey-cloud-sandbox.html
+net::ERR_ACCESS_DENIED
+```
+
+— not a path problem: the same happens to any app-private file, and to a downloaded journey's
+`journeys/<id>/journey.html`. The fix is the forum's (`Access Denied on Android for WebView`):
+`webView:setNativeProperty("setAllowFileAccess", true)` — **colon, not dot**. `native_dir.lua`'s
+`allowLocalPage()` applies it to every wrapped `layer_web` create on Android and re-issues the load
+`create` had already failed (`native_dir: local page access property=true reload=true`). Desktop builds
+are skipped: the key does not exist there, which is why the forum user saw a warning in the Simulator.
+
+Verified end to end on the A25: header (`sets=2 active=cloud`), `catalog=fetched sets=2 journeys=6`,
+movie playing its first frame, report rendered in the web slot, `EMBEDDED` badge.
+
+**36e. The LOCKED button did nothing: `iap_badger` needs the Google billing plugin even when purchases
+are faked.** `pickProvider()` routes a real store build to the `apple` provider — one `iap_badger`
+façade over Apple/Google/Amazon, chosen by `targetAppStore` — and on the phone that init died with
+
+```
+[journey] entitlement: apple init failed: module 'plugin.google.iap.billing.v2' not found:
+          resource (plugin.google.iap.billing.v2.lu) does not exist in archive
+```
+
+because `build.settings` still had that plugin **commented out** (the template default, `OQ-6`). The
+provider then answered every tap with nothing: `providers/apple.lua`'s `purchase()` began with
+`if not iap then return end` — no callback, no log, no paywall, no iap_badger debug alert. Fixed by
+enabling `plugin.google.iap.billing.v2` (`supportedPlatforms = { android = true }`) plus
+`com.android.vending.BILLING`, and by making `purchase()`/`restore()` say when `iap` is missing instead
+of returning silently. `storeDebug = true` still fakes the grant — the plugin is what makes the
+*facade* initialise, not what makes the purchase real.
+
+**36f. The full-screen viewer owned a second web view that never got the flag.** `viewer.lua` creates
+its own `native.newWebView` for `journeys/<id>/journey.html` — the report a *downloaded* journey opens
+— so 36d's fix in the `layer_web` wrapper did not reach it: the page stopped at `ERR_ACCESS_DENIED`
+while the movie beside it played. The flag now lives in `custom/journey/web_access.lua`, used by both
+`native_dir.lua` (the layer class, which can only set it *after* its own load and re-requests) and
+`viewer.lua` (which sets it before the first request).
+
+Verified on the A25 after those two fixes (build 2026, plugin in the APK, `storeDebug = true`):
+
+```
+[journey] store provider=apple debug=true          ← iap_badger initialised (plugin loaded by reflection)
+[journey] web_access: local page allowed url=journeys/cloud__en__2026-11-28/journey.html
+Purchasing com.kwiksher.kwik5.journey.archive      ← the LOCKED tap now reaches iap_badger
+[journey] entitlement provider=apple active=true reason=purchase
+[journey] archive-ui entitlement active=true reason=purchase — repainting without a rebuild
+```
+
+The viewer draws the downloaded report (headline, body, the stat cards, STORY/VIDEO/CLOSE) and the
+archive unlocks after the faked purchase. No `ERR_ACCESS_DENIED`, no "plugin … not found".
+
+Still open on Android, both cosmetic: the slot chips read `VIDEO · 0 B` / `WEB · journey.html · 0 B`
+(the label comes from the authored metadata, not the staged file), and in landscape the `NEW` badge
+collides with the settings chip at 1600×720. Also unaddressed: `provider=apple` on a Google device —
+the entitlement provider falls back to Apple because `plugin.google.iap.billing.v2` is still commented
+out in `build.settings` (`OQ-6`).

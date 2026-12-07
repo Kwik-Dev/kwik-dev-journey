@@ -8,8 +8,15 @@ _G.rawRequire = rawRequire
 local M = {}
 local lfs = require("lfs")
 
--- Get the correct resource directory path
-local resourcePath = system.pathForFile("", system.ResourceDirectory)
+-- Get the correct resource directory path.
+--
+-- `pathForFile("")` is nil on Android in a packed build: the resources live inside the APK
+-- (`assets/…`) and the scripts in `resource.corona-archive`, so there is no directory to name. It
+-- returns a path in the Simulator and on iOS. Concatenating the nil killed the app at boot on the
+-- first Android device build — `main.lua:1 -> env.lua:13: attempt to concatenate local 'resourcePath'
+-- (a nil value)` — so the two package.path entries below are simply empty there, which is correct:
+-- the archive loaders further down resolve every require from the packed name.
+local resourcePath = system.pathForFile("", system.ResourceDirectory) or ""
 package.path = resourcePath .. "/lua_modules/?.lua;" .. resourcePath .. "/lua_modules/?/?.lua;"..package.path
 
 -- A device build ships no .lua and no loose .lu: every script is compiled into one packed
@@ -114,6 +121,14 @@ function M.setPlugin(mode)
   local current_path = system.pathForFile(src, system.ResourceDirectory)
   -- print(current_path)
   if current_path == nil or not lfs.chdir(current_path) then
+    -- A packed device build has no real `lua_modules/` directory to `chdir` into — Android keeps the
+    -- resources inside the APK — and no shell to run an installer with. Returning true is what lets
+    -- `main.lua` bootstrap at all; the archive loaders in this file resolve `kwiksher.kwik` from the
+    -- packed name instead. iOS device builds have loose files, so they take the path below.
+    if system.getInfo("environment") ~= "simulator" then
+      print("### packed build: no lua_modules/ directory to chdir into — resolving the plugin from the archive")
+      return true
+    end
     print("###")
     print("### Please use installer.sh(mac) or installer.bat(win) to set up kwik")
     print("###")
@@ -123,7 +138,7 @@ function M.setPlugin(mode)
       -- Check for installer files
 
       local path
-      path = system.pathForFile("", system.ResourceDirectory).."/../"
+      path = (system.pathForFile("", system.ResourceDirectory) or "") .. "/../"
       if isWindows then
         path = path:gsub('/', '\\')
       end

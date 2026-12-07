@@ -59,7 +59,10 @@ elseif env.mode == "behaviorTree" then
 
   require("custom.components.myComponent")
 
-  local resourcePath = system.pathForFile("", system.ResourceDirectory)
+  -- Same nil hazard as every other resource path on Android: `pathForFile("")` is nil in a packed
+  -- build, so the entries collapse to relative paths and never match. Only `behaviorTree` mode
+  -- reaches this branch, but it is the same bug the Android device build hit in `env.lua`.
+  local resourcePath = system.pathForFile("", system.ResourceDirectory) or ""
   local appPath = "/Behavior/" .. env.book
   local kwikPath = "/lua_modules/kwiksher/kwik"
   package.path = resourcePath .. appPath .. "/?.lua;" ..

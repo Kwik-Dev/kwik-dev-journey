@@ -9,12 +9,15 @@ settings = {
             --    ["iphone"] = {url = "https://github.com/kwiksher/kwik5-project-template/releases/download/20250413-1302/kwik5-plugin.tgz"},
             -- }
       --  },
-       -- Google in app billing v2
-       -- ["plugin.google.iap.billing.v2"] = {
-       --     -- required
-       --     publisherId = "com.solar2d",
-       --     supportedPlatforms = { android = true },
-       -- },
+        -- Google in app billing v2 (OQ-6). `iap_badger` — the library `custom/journey/providers/
+        -- apple.lua` drives — needs this plugin on an ANDROID device even when purchases are faked:
+        -- without it `provider.init` dies with "module 'plugin.google.iap.billing.v2' not found",
+        -- `entitled()` stays false and the LOCKED button does nothing at all (no paywall, no
+        -- iap_badger debug alert) — measured on the A25, KNOWN-ISSUES §36e.
+        ["plugin.google.iap.billing.v2"] = {
+            publisherId = "com.solar2d",
+            supportedPlatforms = { android = true },
+        },
        -- Amazon IAP
        -- ["plugin.amazon.iap"] = {
        --     publisherId = "com.coronalabs",
@@ -64,25 +67,29 @@ settings = {
       -- usesExpansionFile = true,
       --
       usesPermissions  = {
+          -- The catalog, the media and the store's verification are all HTTPS fetches to the
+          -- Worker (custom/config/env/*.lua apiBase): with INTERNET missing, every fetch on a
+          -- device fails and the app silently falls back to the embedded journey. README §6.5.
+          "android.permission.INTERNET",
           "android.permission.READ_EXTERNAL_STORAGE",
           "android.permission.WRITE_EXTERNAL_STORAGE",
           "android.permission.READ_MEDIA_IMAGES",
-          -- "com.android.vending.BILLING",
+          -- Google Play billing, required by plugin.google.iap.billing.v2 (a faked stage purchase
+          -- still initialises the billing client, so the permission is part of the beta lane)
+          "com.android.vending.BILLING",
           -- for recordAudio
           -- "android.permission.RECORD_AUDIO",
           --
           -- for iap
           --   "com.android.vending.BILLING",
           --
-          -- for hasWeb
-          --   "android.permission.INTERNET",
+          -- for hasWeb / any network use: enabled above, not optional for this app
           --
           -- for adMob
           --   "android.permission.ACCESS_NETWORK_STATE",
           --   "android.permission.READ_PHONE_STATE",
           --
           -- for expansion
-          -- "android.permission.INTERNET",
           -- "com.android.vending.CHECK_LICENSE",
           --
           -- for camera
@@ -159,7 +166,15 @@ settings = {
                  "lua_modules/kwiksher/resources/template/**",
                  "lua_modules/kwiksher/resources/.template",
                  "lua_modules/kwiksher/.kwik.bytecode.bak"},
-        android = { "LaunchScreen.storyboardc" },
+        android = { "LaunchScreen.storyboardc",
+                    -- Android cannot read these two out of the APK by the file-I/O APIs (.mp4/.html are
+                    -- on the documented ban list), so native.newVideo/newWebView never open them.
+                    -- The .txt twins replace them here (Scripts/device_build.sh twins) and
+                    -- custom/journey/bundled_media.lua copies them out on first run.
+                    "App/journey/assets/videos/*.mp4",
+                    "App/journey/assets/www/journey-cloud-sandbox.html" },
+        iphone = { -- iOS reads the originals from the bundle, so the twins are dead weight there
+                   "*.mp4.txt", "*.html.txt" },
         win32 = { "LaunchScreen.storyboardc" },
     },
 }
