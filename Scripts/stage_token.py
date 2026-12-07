@@ -77,7 +77,9 @@ def entries(body: str) -> dict[str, str]:
 
 
 def write_entries(path: Path, tokens: dict[str, str]) -> None:
-    text = path.read_text()
+    # The first mint creates the file: main() builds the same HEADER in memory, so write_entries has to
+    # accept that it may not exist yet rather than reading it back unconditionally.
+    text = path.read_text() if path.exists() else HEADER + "}\n"
     match = BLOCK.search(text)
     if not match:
         raise SystemExit(f"{path}: no `devTokens = {{ … }}` block to fill")
