@@ -1260,6 +1260,22 @@ Purchasing com.kwiksher.kwik5.journey.archive      ← the LOCKED tap now reache
 The viewer draws the downloaded report (headline, body, the stat cards, STORY/VIDEO/CLOSE) and the
 archive unlocks after the faked purchase. No `ERR_ACCESS_DENIED`, no "plugin … not found".
 
+**Since plugin `20261207-1315` this file is the *record*, not the fix.** The staging, the WebView flag
+and the scaffolded `env.lua` now live in the plugin (kwik5-plugin#41): `lib/media_staging.resolve()`
+does the twin copy, `layer_web`/`layer_video` call it, and `resources/template/env.lua` carries the
+guards for projects created from now on. This project therefore dropped
+`custom/journey/bundled_media.lua` and its binding code, and keeps only:
+
+* `custom/journey/web_access.lua` — `viewer.lua` builds its own `native.newWebView`, which the plugin's
+  `layer_web` cannot reach (that is the report a downloaded journey opens);
+* the `env.lua` / `main.lua` guards — `kwik update` writes `lua_modules` and skins, never an existing
+  project's `env.lua`, so the 36a/36b crash is fixed in *this* file for *this* project;
+* `Scripts/device_build.sh twins` + the `build.settings` exclusions — the plugin's resolver reads
+  `X.mp4.txt` from the bundle, so the twins are still the build contract.
+
+Do not re-add a project-side staging copy: with both present the layer's web view loads twice per
+create (the wrapper re-requests after the plugin already loaded) and the logic can drift.
+
 Still open on Android, both cosmetic: the slot chips read `VIDEO · 0 B` / `WEB · journey.html · 0 B`
 (the label comes from the authored metadata, not the staged file), and in landscape the `NEW` badge
 collides with the settings chip at 1600×720. Also unaddressed: `provider=apple` on a Google device —
