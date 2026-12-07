@@ -484,8 +484,8 @@ Four things in `Solar2D/build.settings` are template defaults and must be fixed 
 
 | key | now | what it needs |
 | --- | --- | --- |
-| `android.usesPermissions` | `INTERNET` is **commented out** | uncomment it — without it every catalog fetch and download fails on device |
-| `iphone.plist.CFBundleDisplayName` / `CFBundleName` | `"MyApp"` / `"NyApp"` | the app's name |
+| `android.usesPermissions` | `INTERNET` **enabled** (2026-12-06) | nothing on Android — it was the Android-device blocker: without it every catalog fetch and download fails on device |
+| `iphone.plist.CFBundleDisplayName` / `CFBundleName` | `"Kwik-Dev Journey"` / `"KwikDevJourney"` | nothing |
 | bundle id | set at build time in Solar2D's dialog | must match the store listing and the ids in `custom/journey/config.lua` (`M.BUNDLE`, `M.PRODUCT`, `M.ITEM`) |
 | `com.android.vending.BILLING` | commented | uncomment once Android IAP ships (`OQ-6`) |
 

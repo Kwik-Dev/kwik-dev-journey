@@ -15,6 +15,19 @@
 
 local M = { installed = false }
 
+-- allowLocalPage(self, p, UI) — a Kwik `layer_web` view is created and loaded inside `create`, so the
+-- Android file-access flag cannot be set before that first load: the page has already failed with
+-- `net::ERR_ACCESS_DENIED` by the time we get here. Turn the flag on and issue the same request
+-- again. The flag itself, and why it is needed, are in custom/journey/web_access.lua.
+local function allowLocalPage(self, p, UI)
+  local obj = self.obj
+  if not (obj and obj.request) then return end
+  local webAccess = require("custom.journey.web_access")
+  if not webAccess.allow(obj) then return end
+  webAccess.open(obj, (p.dirPrefix or UI.props.wwwDir or "") .. p.url,
+    p.baseDir or UI.props.systemDir)
+end
+
 local function wrap(pathMod, dirKey)
   local ok, class = pcall(require, pathMod)
   if not ok or type(class) ~= "table" or type(class.create) ~= "function" then
@@ -27,16 +40,21 @@ local function wrap(pathMod, dirKey)
   local create = class.create
   class.create = function(self, UI)
     local p = self.properties or {}
+    -- `base` is nil for the plain bundle case, where the layer's own props already say everything;
+    -- the override is applied only when a caller asked for another directory.
     local base = p.baseDir
-    if not base then
-      return create(self, UI)
-    end
     local props = UI.props
     local savedSystemDir, savedDir = props.systemDir, props[dirKey]
-    props.systemDir, props[dirKey] = base, (p.dirPrefix or "")
+    if base then
+      props.systemDir, props[dirKey] = base, (p.dirPrefix or "")
+    end
     local okCall, err = pcall(create, self, UI)
     props.systemDir, props[dirKey] = savedSystemDir, savedDir
     if not okCall then error(err, 0) end
+
+    if dirKey == "wwwDir" then
+      allowLocalPage(self, p, UI)
+    end
   end
 
   -- Issue #3 — a Kwik page that is hidden and shown again does not re-run its layers' `create`

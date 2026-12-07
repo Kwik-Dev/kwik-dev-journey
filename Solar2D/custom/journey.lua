@@ -116,7 +116,11 @@ function J.boot(options)
   --    it through `createDerived` — so the shim has to exist before the first store, not after.
   -- nanostores is vendored because `Solar2D/lua_modules/` is gitignored (T-2.7). Its generated
   -- files require each other as `lib.*`, so the vendored directory goes on package.path once.
-  package.path = system.pathForFile("", system.ResourceDirectory) .. "/custom/journey/vendor/?.lua;"
+  --
+  -- `or ""` is load-bearing on Android: `pathForFile("")` is nil in a packed build, and this line
+  -- is a copy of the guarded entry at the top of this file — the copy is what crashed `boot()` on the
+  -- first Android device build (`journey.lua:120: attempt to concatenate a nil value`).
+  package.path = (system.pathForFile("", system.ResourceDirectory) or "") .. "/custom/journey/vendor/?.lua;"
     .. package.path
 
   if rawget(_G, "setTimeout") == nil then
