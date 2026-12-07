@@ -31,6 +31,11 @@ tmp.log
 KEY_EVENT_REFACTORING.md
 /Solar2D/lua_modules
 
+# the .txt twins of the bundled movie/report (Scripts/device_build.sh twins): build artefacts, not
+# source — Android can read a .txt out of the APK where it cannot read a .mp4/.html
+Solar2D/App/journey/assets/videos/*.mp4.txt
+Solar2D/App/journey/assets/www/*.html.txt
+
 # macOS AppleDouble sidecars and Python caches
 ._*
 __pycache__/
